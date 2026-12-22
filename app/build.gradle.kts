@@ -30,7 +30,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 214
-        versionName = "2.5.5-pure.3"
+        versionName = "8.0.0-Xuguo"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -111,6 +111,7 @@ android {
         // same key as the old debug package, so the on-device signature is
         // unchanged. Debug builds stay unoptimized for day-to-day iteration.
         create("pure") {
+            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".debug"
             // The library subprojects (:ai, :local-llm, :llama-cpp, …) only
             // publish debug/release variants, so "pure" resolves to their
