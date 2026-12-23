@@ -74,18 +74,18 @@ fun MeshGradientBackground(
     } else {
         // 亮色:顶部偏蓝,向下渐隐到白
         arrayOf(
-            0.0f to Color(0xFFAFD0F2),
-            0.22f to Color(0xFFCBE0F6),
-            0.45f to Color(0xFFF1F7FD),
-            0.65f to Color(0xFFFFFFFF),
-            1.0f to Color(0xFFFFFFFF),
+            0.0f to Color(0xFFFFDFEA),
+            0.22f to Color(0xFFF6E6FF),
+            0.45f to Color(0xFFFFF2F7),
+            0.65f to Color(0xFFFFF9FB),
+            1.0f to Color(0xFFFDF6FA),
         )
     }
 
     // 光斑配色(蓝 / 青 / 淡蓝 / 暖色)及浓度,亮暗各一套
-    val blobBlue = if (dark) Color(0xFF3E6FB0) else Color(0xFF9EC5F0)
-    val blobTeal = if (dark) Color(0xFF2E7D74) else Color(0xFFA8E6E0)
-    val blobLightBlue = if (dark) Color(0xFF4A6E96) else Color(0xFFB6D7F2)
+    val blobBlue = if (dark) Color(0xFF3E6FB0) else Color(0xFFFFB5CC)
+    val blobTeal = if (dark) Color(0xFF2E7D74) else Color(0xFFD9C2FF)
+    val blobLightBlue = if (dark) Color(0xFF4A6E96) else Color(0xFFFFCFE0)
     val blobWarm = if (dark) Color(0xFF7C5F9E) else Color(0xFFFFC8D2)
     val alphaBlue = if (dark) 0.56f else 0.72f
     val alphaTeal = if (dark) 0.44f else 0.56f
