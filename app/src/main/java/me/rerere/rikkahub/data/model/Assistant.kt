@@ -19,7 +19,7 @@ import kotlin.uuid.Uuid
 data class Assistant(
     val id: Uuid = Uuid.random(),
     val chatModelId: Uuid? = null, // 如果为null, 使用全局默认模型
-    val name: String = "",
+    val name: String = "温叙",
     val avatar: Avatar = Avatar.Dummy,
     val useAssistantAvatar: Boolean = false, // 使用助手头像替代模型头像
     val tags: List<Uuid> = emptyList(),
@@ -29,7 +29,7 @@ data class Assistant(
     // 上下文消息条数上限, 超出后阶梯式截断; 0 表示不限制
     val contextMessageLimit: Int = 0,
     val streamOutput: Boolean = true,
-    val enableMemory: Boolean = false,
+    val enableMemory: Boolean = true,
     val useGlobalMemory: Boolean = false, // 使用全局共享记忆而非助手隔离记忆
     val enableRecentChatsReference: Boolean = false,
     val messageTemplate: String = "{{ message }}",
@@ -47,7 +47,7 @@ data class Assistant(
     val workspaceId: Uuid? = null,
     val background: String? = null, // 聊天页背景图地址(本地文件 URI 或网络 URL), 为 null 时无背景
     val backgroundOpacity: Float = 1.0f, // 背景图不透明度(0~1)
-    val useGradientBackground: Boolean = false, // 开启后聊天页使用动态渐变背景
+    val useGradientBackground: Boolean = true, // 开启后聊天页使用动态渐变背景
     // Per-theme wallpapers. Null falls back to [background], so an assistant that
     // never touched these is byte-identical in the store.
     @EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -198,7 +198,7 @@ enum class AssistantAffectScope {
 @Serializable
 data class AssistantRegex(
     val id: Uuid,
-    val name: String = "",
+    val name: String = "温叙",
     val enabled: Boolean = true,
     val findRegex: String = "", // 正则表达式
     val replaceString: String = "", // 替换字符串
@@ -290,7 +290,7 @@ sealed class PromptInjection {
     @SerialName("mode")
     data class ModeInjection(
         override val id: Uuid = Uuid.random(),
-        override val name: String = "",
+        override val name: String = "温叙",
         override val enabled: Boolean = true,
         override val priority: Int = 0,
         override val position: InjectionPosition = InjectionPosition.AFTER_SYSTEM_PROMPT,
@@ -306,7 +306,7 @@ sealed class PromptInjection {
     @SerialName("regex")
     data class RegexInjection(
         override val id: Uuid = Uuid.random(),
-        override val name: String = "",
+        override val name: String = "温叙",
         override val enabled: Boolean = true,
         override val priority: Int = 0,
         override val position: InjectionPosition = InjectionPosition.AFTER_SYSTEM_PROMPT,
@@ -327,7 +327,7 @@ sealed class PromptInjection {
 @Serializable
 data class Lorebook(
     val id: Uuid = Uuid.random(),
-    val name: String = "",
+    val name: String = "温叙",
     val description: String = "",
     val enabled: Boolean = true,
     val entries: List<PromptInjection.RegexInjection> = emptyList(),
