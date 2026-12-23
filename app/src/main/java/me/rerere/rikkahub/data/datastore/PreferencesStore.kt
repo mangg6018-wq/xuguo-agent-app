@@ -1210,7 +1210,7 @@ enum class ChatFontFamily {
 @Serializable
 data class DisplaySetting(
     val userAvatar: Avatar = Avatar.Dummy,
-    val userNickname: String = "",
+    val userNickname: String = "果果",
     val useAppIconStyleLoadingIndicator: Boolean = true,
     /** Null = not chosen yet: follow [useAppIconStyleLoadingIndicator] (see resolveLoadingIndicatorStyle). */
     val loadingIndicatorStyle: LoadingIndicatorStyle? = null,
