@@ -236,6 +236,17 @@ fun ChatDrawerContent(
 
     // Menu popup 状态
     var showMenuPopup by remember { mutableStateOf(false) }
+    var xuguoModalTab by remember { mutableStateOf<String?>(null) }
+    if (xuguoModalTab != null) {
+        XuguoNativeHubModal(
+            tabKey = xuguoModalTab!!,
+            onDismiss = { xuguoModalTab = null },
+            onNavigateSetting = { navController.navigate(Screen.Setting) },
+            onNavigateLorebook = { navController.navigate(Screen.Prompt(tab = 2)) },
+            onNavigateProvider = { navController.navigate(Screen.SettingProvider) },
+            onNavigateTheme = { navController.navigate(Screen.SettingPreferencesTheme) }
+        )
+    }
 
     val updateCheckDisabledUntil = settings.displaySetting.updateCheckDisabledUntilEpochMillis
     var updateChecksEnabled by remember(updateCheckDisabledUntil) {
@@ -403,6 +414,7 @@ fun ChatDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                XuguoWaterDeskCard(onOpenHubDialog = { xuguoModalTab = it })
                 drawerBanners()
                 drawerChrome()
             }
@@ -411,6 +423,7 @@ fun ChatDrawerContent(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                XuguoWaterDeskCard(onOpenHubDialog = { xuguoModalTab = it })
                 drawerBanners()
 
                 // 上方功能区：一块 M3 填充卡片（阴影视作悬浮）。这里刻意不用 hazeGlass——两张固定
