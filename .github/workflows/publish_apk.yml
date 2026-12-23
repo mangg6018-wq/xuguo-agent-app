@@ -1,0 +1,27 @@
+name: publish-arm64-apk
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact in cloud (1Gbps)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p out
+          curl -sL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/17582018505/zip" -o art.zip
+          unzip -q art.zip -d out
+          ls -lh out/
+          cp out/*arm64-v8a*.apk Xuguo_Native_V8.0_arm64.apk || cp out/*.apk Xuguo_Native_V8.0_arm64.apk
+          ls -lh Xuguo_Native_V8.0_arm64.apk
+      - name: Create GitHub Release with direct arm64 APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v8.0.0 -y || true
+          gh release create v8.0.0 Xuguo_Native_V8.0_arm64.apk --title "叙果原生正式版 V8.0" --notes "Signed arm64-v8a native APK"
