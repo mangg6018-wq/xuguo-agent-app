@@ -242,7 +242,7 @@ fun ChatDrawerContent(
             tabKey = xuguoModalTab!!,
             onDismiss = { xuguoModalTab = null },
             onNavigateSetting = { navController.navigate(Screen.Setting) },
-            onNavigateLorebook = { navController.navigate(Screen.Prompt(tab = 2)) },
+            onNavigateLorebook = { navController.navigate(Screen.Extensions) },
             onNavigateProvider = { navController.navigate(Screen.SettingProvider) },
             onNavigateTheme = { navController.navigate(Screen.SettingPreferencesTheme) }
         )
