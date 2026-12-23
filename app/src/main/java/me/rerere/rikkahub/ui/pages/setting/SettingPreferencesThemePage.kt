@@ -120,13 +120,19 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                         },
                     )
                     item(
-                    PresetThemes.forEach { preset ->
-                        item(
-                            onClick = { vm.updateSettings(settings.copy(themeId = preset.id, dynamicColor = false)) },
-                            headlineContent = { preset.name() },
-                            supportingContent = { Text(if (settings.themeId == preset.id && !settings.dynamicColor) "✅ 当前已启用该少女皮肤" else "点击立即换上此皮肤") },
-                        )
-                    }
+                        PresetThemes.forEach { preset ->
+                            item(
+                                onClick = { vm.updateSettings(settings.copy(themeId = preset.id, dynamicColor = false)) },
+                                headlineContent = { preset.name() },
+                                supportingContent = { Text(if (settings.themeId == preset.id && !settings.dynamicColor) "✅ 当前已启用该少女皮肤" else "点击立即换上此皮肤") },
+                            )
+                        }
+                    )
+                }
+            }
+            item {
+                CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    item(
                         onClick = { navController.navigate(Screen.SettingTheme) },
                         headlineContent = { Text(stringResource(R.string.setting_page_theme_setting)) },
                         supportingContent = { Text(stringResource(R.string.setting_page_theme_setting_desc)) },
