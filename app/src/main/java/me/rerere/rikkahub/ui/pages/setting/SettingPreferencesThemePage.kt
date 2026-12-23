@@ -38,6 +38,7 @@ import me.rerere.rikkahub.ui.hooks.rememberAmoledDarkMode
 import me.rerere.rikkahub.ui.hooks.rememberColorMode
 import me.rerere.rikkahub.ui.theme.ColorMode
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.pages.setting.components.PresetThemeButtonGroup
 import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
 
@@ -75,6 +76,13 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
             contentPadding = contentPadding + PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                CardGroup(modifier = Modifier.padding(horizontal = 8.dp), title = { Text("🌸 Xuguo 专属主题皮肤 (点选即刻换肤)") }) {
+                    item {
+                        PresetThemeButtonGroup(settings = settings, onUpdateSettings = { vm.updateSettings(it.copy(dynamicColor = false)) })
+                    }
+                }
+            }
             item {
                 CardGroup(
                     modifier = Modifier.padding(horizontal = 8.dp),
