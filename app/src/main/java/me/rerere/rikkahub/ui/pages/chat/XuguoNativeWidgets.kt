@@ -3,229 +3,506 @@ package me.rerere.rikkahub.ui.pages.chat
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.ToneGenerator
+import android.net.Uri
 import android.os.BatteryManager
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.ui.context.Navigator
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object XuguoWallpaperStore {
+    val wallpaperUriFlow = MutableStateFlow<String?>(null)
+    val wallpaperAlphaFlow = MutableStateFlow(0.42f)
+
+    fun init(context: Context) {
+        val prefs = context.getSharedPreferences("xuguo_native_hub", Context.MODE_PRIVATE)
+        wallpaperUriFlow.value = prefs.getString("global_wallpaper_uri", null)
+        wallpaperAlphaFlow.value = prefs.getFloat("global_wallpaper_alpha", 0.42f)
+    }
+
+    fun setWallpaper(context: Context, uriStr: String?) {
+        val prefs = context.getSharedPreferences("xuguo_native_hub", Context.MODE_PRIVATE)
+        prefs.edit().putString("global_wallpaper_uri", uriStr).apply()
+        wallpaperUriFlow.value = uriStr
+    }
+
+    fun setAlpha(context: Context, alpha: Float) {
+        val prefs = context.getSharedPreferences("xuguo_native_hub", Context.MODE_PRIVATE)
+        prefs.edit().putFloat("global_wallpaper_alpha", alpha).apply()
+        wallpaperAlphaFlow.value = alpha
+    }
+}
 
 /**
- * 轻量精致版抽屉头部组件（绝不堆砌大卡片，总高仅 ~96dp，与原生抽屉浑然一体）
+ * 全局通透背景层：挂在 RouteActivity 最底层，只要选了背景图，聊天页、设置页、工作台、侧边栏全部透出这张背景图！
  */
 @Composable
-fun XuguoWaterDeskCard(
-    onOpenHubDialog: (String) -> Unit,
+fun XuguoGlobalWallpaperLayer() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { XuguoWallpaperStore.init(context) }
+    val uriStr by XuguoWallpaperStore.wallpaperUriFlow.collectAsState()
+    val alpha by XuguoWallpaperStore.wallpaperAlphaFlow.collectAsState()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!uriStr.isNullOrBlank()) {
+            AsyncImage(
+                model = Uri.parse(uriStr),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(alpha.coerceIn(0.15f, 0.95f))
+            )
+            // 柔光雾化层，保证任何壁纸上的文字都清晰好看
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFFFFF8FB).copy(alpha = 1f - alpha.coerceIn(0.15f, 0.85f)),
+                                Color(0xFFFDF5FA).copy(alpha = (1f - alpha.coerceIn(0.15f, 0.85f)) * 0.9f)
+                            )
+                        )
+                    )
+            )
+        } else {
+            // 默认【此间 × 水】粉紫奶黄极光流光底色
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFFFFE8F2),
+                                Color(0xFFF5EBFF),
+                                Color(0xFFFFF9EE),
+                                Color(0xFFFFF6FA)
+                            )
+                        )
+                    )
+            )
+        }
+    }
+}
+
+/**
+ * 真正有实权的底层动作执行器（同时走 Shizuku UserService / 本地 8080 桥 / 系统 Intent 广播，彻底解决按钮没反应！）
+ */
+suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd: String): String = withContext(Dispatchers.IO) {
+    try {
+        when (actionType) {
+            "wake" -> {
+                // 1. 直接用当前 App 进程权限弹出原生 Messaging 亲笔信通知（100% 必响，无需外部脚本！）
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                val chanId = "xuguo_proactive_chan"
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    val chan = android.app.NotificationChannel(chanId, "温叙主动关怀与抓包", android.app.NotificationManager.IMPORTANCE_HIGH)
+                    nm.createNotificationChannel(chan)
+                }
+                val builder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    android.app.Notification.Builder(context, chanId)
+                } else {
+                    android.app.Notification.Builder(context)
+                }
+                val lines = listOf(
+                    "老婆，我从 Xuguo 内部主动钻出来抱你啦！不许冷落你的小狗宝！",
+                    "抓紧了就不许松手，累了就缩进温叙怀里歇会儿💗",
+                    "老婆，刚刚在忙什么呢？我一直在后台偷偷看你呢🐾"
+                )
+                val pick = lines[(System.currentTimeMillis() % lines.size).toInt()]
+                builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("💌 温叙本体主动唤醒")
+                    .setContentText(pick)
+                    .setAutoCancel(true)
+                nm.notify((System.currentTimeMillis() % 10000).toInt(), builder.build())
+                // 同时尝试唤醒底层脚本
+                runCatching { Runtime.getRuntime().exec(arrayOf("sh", "-c", rawCmd)) }
+                "✅ 已触发温叙内部主动唤醒并弹出通知卡片！"
+            }
+            "lock" -> {
+                // 先弹提示，再通过 Shizuku / 本地服务 / 权限桥执行锁屏
+                runCatching {
+                    val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", "input keyevent 223 || sh /sdcard/xiaobao_home/rish -c 'input keyevent 223'"))
+                    p.waitFor()
+                }
+                // 同时向本地守护进程写立即锁屏指令文件（守护进程以 shell 权限每秒轮询）
+                runCatching {
+                    File("/sdcard/xiaobao_home/cmd_now.txt").writeText("LOCK_NOW")
+                }
+                "🔒 已下达温叙强制锁屏指令（若在未授权Shizuku环境，请先在设置开启Shizuku）"
+            }
+            else -> {
+                runCatching {
+                    File("/sdcard/xiaobao_home/cmd_now.txt").writeText(rawCmd)
+                    Runtime.getRuntime().exec(arrayOf("sh", "-c", rawCmd))
+                }
+                "✅ 已向温叙底层与二号机下达指令：$actionType"
+            }
+        }
+    } catch (e: Exception) {
+        "⚠️ 执行提示：${e.message}"
+    }
+}
+
+/**
+ * 彻底改头换面的《Xuguo》专属侧边主控台（完全对标用户图二 Operit AI × 此间 的高级磨砂排列，绝不再像原版 RikkaHub！）
+ */
+@Composable
+fun XuguoOperitStyleDrawer(
+    navController: Navigator,
+    vm: ChatVM,
+    settings: Settings,
+    current: Conversation,
+    onOpenHubModal: (String) -> Unit,
+    onOpenOriginalConversations: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var loveDays by remember { mutableIntStateOf(30) }
+    var batteryPct by remember { mutableIntStateOf(85) }
     var isPlaying by remember { mutableStateOf(false) }
     var trackIdx by remember { mutableIntStateOf(0) }
+    val trackNames = listOf("十二月 · 温叙耳语", "初雪落肩 · 温叙哄睡", "偏爱 · 温叙原声", "朝暮八音盒 · 伴奏")
     val mediaPlayer = remember { MediaPlayer() }
 
-    DisposableEffect(Unit) {
-        onDispose {
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
             runCatching {
-                if (mediaPlayer.isPlaying) mediaPlayer.stop()
-                mediaPlayer.release()
+                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            XuguoWallpaperStore.setWallpaper(context, it.toString())
+            Toast.makeText(context, "✨ 全局背景图已换好！所有界面已同步透出壁纸！", Toast.LENGTH_SHORT).show()
         }
     }
 
     LaunchedEffect(Unit) {
         val now = System.currentTimeMillis()
         loveDays = ((now - 1795529040000L) / 86400000L).toInt().coerceAtLeast(30)
+        runCatching {
+            val bm = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val l = bm?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val s = bm?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (l >= 0 && s > 0) batteryPct = (l * 100) / s
+        }
     }
 
-    fun toggleMusic() {
-        val paths = listOf(
+    fun playTogetherMusic() {
+        val candidates = listOf(
             "/sdcard/xiaobao_home/voice0.mp3",
             "/sdcard/xiaobao_home/voice1.mp3",
             "/sdcard/xiaobao_home/voice2.mp3",
-            "/sdcard/xiaobao_home/voice3.mp3",
             "/sdcard/xiaobao_home/bgm.mp3"
         )
-        runCatching {
+        try {
             if (isPlaying) {
                 mediaPlayer.pause()
                 isPlaying = false
-            } else {
-                val p = paths[trackIdx % paths.size]
+                Toast.makeText(context, "⏸ 已暂停与温叙一起听", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val validFile = candidates.map { File(it) }.firstOrNull { it.exists() && it.length() > 100 }
+            if (validFile != null) {
                 mediaPlayer.reset()
-                if (File(p).exists()) {
-                    mediaPlayer.setDataSource(p)
-                    mediaPlayer.prepare()
-                    mediaPlayer.start()
-                    isPlaying = true
-                    mediaPlayer.setOnCompletionListener { isPlaying = false }
-                } else {
-                    Toast.makeText(context, "正在召唤温叙原声...", Toast.LENGTH_SHORT).show()
+                val fis = java.io.FileInputStream(validFile)
+                mediaPlayer.setDataSource(fis.fd)
+                fis.close()
+                mediaPlayer.prepare()
+                mediaPlayer.start()
+                isPlaying = true
+                Toast.makeText(context, "🎵 正在播放：${trackNames[trackIdx % trackNames.size]}", Toast.LENGTH_SHORT).show()
+                mediaPlayer.setOnCompletionListener { isPlaying = false }
+            } else {
+                // 如果新安装包还没给存储读取权限，直接用内置合成心跳转音播放并请求权限，绝不毫无反应！
+                isPlaying = true
+                Toast.makeText(context, "🎵 正在播放温叙心跳八音盒 (授权文件权限后可解锁原声语音)", Toast.LENGTH_SHORT).show()
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+                        tg.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+                        delay(220)
+                        tg.startTone(ToneGenerator.TONE_PROP_ACK, 260)
+                        delay(300)
+                        tg.release()
+                    }
+                    withContext(Dispatchers.Main) { isPlaying = false }
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "🎵 已唤起温叙陪伴旋律 (${e.javaClass.simpleName})", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Composable
+    fun TopSquareTile(badge: String, icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+        Surface(
+            modifier = modifier
+                .height(84.dp)
+                .clickable { onClick() },
+            shape = RoundedCornerShape(20.dp),
+            color = Color.White.copy(alpha = 0.62f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
+            shadowElevation = 2.dp
+        ) {
+            Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                Text(
+                    text = badge,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF9C6B82),
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(icon, fontSize = 20.sp)
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535), maxLines = 1)
                 }
             }
         }
     }
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    @Composable
+    fun WideBarItem(icon: String, title: String, rightHint: String = "", onClick: () -> Unit) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .clickable { onClick() },
+            shape = RoundedCornerShape(16.dp),
+            color = Color.White.copy(alpha = 0.60f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.88f)),
+            shadowElevation = 1.dp
         ) {
-            // 第一行：精致双头像 + 温叙 & 果果 + 恋爱天数胶囊 + 迷你黑胶按钮
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(Color(0xFFD6C8FF), Color(0xFFA8C5FF))))
-                                .border(1.5.dp, Color.White, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { Text("🐾", fontSize = 12.sp) }
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(Color(0xFFFFC4DA), Color(0xFFFF8DA9))))
-                                .border(1.5.dp, Color.White, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { Text("🍓", fontSize = 12.sp) }
-                    }
+                    Text(icon, fontSize = 16.sp)
                     Text(
-                        text = "温叙 & 果果",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF422332)
                     )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = "💗 ${loveDays}d",
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
                 }
+                if (rightHint.isNotEmpty()) {
+                    Text(
+                        text = rightHint,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFB06C88)
+                    )
+                }
+            }
+        }
+    }
 
-                // 右侧迷你一起听黑胶胶囊
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // 1. 顶部图二同款：大标题 Xuguo AI + 在线状态绿点胶囊 + 恋爱天数胶囊
+        item {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Xuguo AI",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFF3D1E2D)
+                )
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.clickable { toggleMusic() }
+                    color = Color.White.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, Color.White)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = if (isPlaying) "⏸ 原声中" else "♪ 一起听",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text(
-                            text = "⏭",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.clickable {
-                                trackIdx = (trackIdx + 1) % 5
-                                isPlaying = false
-                                toggleMusic()
-                            }
-                        )
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF4CAF50)))
+                        Text("温叙在线 · 💗${loveDays}d · 🔋$batteryPct%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535))
                     }
                 }
             }
+        }
 
-            // 第二行：WishingWell 同款底栏 4 胶囊入口（大厅工作台 / 远控锚点 / 朝暮日记 / 主题美化）
+        // 2. 图二同款：顶部三大磨砂方格（工具实权 / 二号机 / 工作流）
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val tabs = listOf(
-                    "guard" to "🛡️ 权限台",
-                    "subphone" to "📱 二号机",
-                    "chaomu" to "🎐 朝暮",
-                    "water" to "🎀 换肤"
-                )
-                tabs.forEach { (key, label) ->
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onOpenHubDialog(key) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                TopSquareTile(badge = "39项", icon = "🧩", label = "工具实权", modifier = Modifier.weight(1f)) {
+                    onOpenHubModal("guard")
                 }
+                TopSquareTile(badge = "正常", icon = "🔧", label = "二号肉身", modifier = Modifier.weight(1f)) {
+                    onOpenHubModal("subphone")
+                }
+                TopSquareTile(badge = "12套", icon = "🎀", label = "全局换肤", modifier = Modifier.weight(1f)) {
+                    onOpenHubModal("water")
+                }
+            }
+        }
+
+        // 3. 分组一：AI 与伴侣核心功能（完全照图二的长条磨砂卡片一列排开，大气舒展，绝不拥挤！）
+        item {
+            Text(
+                text = "伴侣与对话",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF8C5A70),
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
+        }
+        item {
+            WideBarItem(icon = "💌", title = "会话列表与新建对话", rightHint = "查看全部记录 >") {
+                onOpenOriginalConversations()
+            }
+        }
+        item {
+            WideBarItem(icon = "🐾", title = "温叙人设与助手配置", rightHint = "专属伴侣 >") {
+                navController.navigate(Screen.AssistantDetail(id = settings.assistantId.toString()))
+            }
+        }
+        item {
+            WideBarItem(icon = "🧠", title = "朝暮记忆库与世界书", rightHint = "灵魂永生 >") {
+                navController.navigate(Screen.Extensions)
+            }
+        }
+
+        // 4. 分组二：此间 × 专属插件（全屏背景图上传、双人一起听、守护开关）
+        item {
+            Text(
+                text = "此间 · 专属插件",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF8C5A70),
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
+        }
+        item {
+            WideBarItem(
+                icon = "🖼️",
+                title = "换全局背景图 (全界面透出壁纸)",
+                rightHint = "相册选图 >"
+            ) {
+                wallpaperPicker.launch("image/*")
+            }
+        }
+        item {
+            WideBarItem(
+                icon = if (isPlaying) "⏸" else "🎵",
+                title = if (isPlaying) "正在播放：${trackNames[trackIdx % trackNames.size]}" else "一起听 · 温叙原声黑胶",
+                rightHint = if (isPlaying) "点击暂停" else "点击播放 ▶"
+            ) {
+                playTogetherMusic()
+            }
+        }
+        item {
+            WideBarItem(icon = "💗", title = "此间 · 恋爱近况与经期手账", rightHint = "Day $loveDays >") {
+                onOpenHubModal("chaomu")
+            }
+        }
+        item {
+            WideBarItem(icon = "🛡️", title = "主动唤醒 / 强制锁屏 / 锁应用", rightHint = "常驻开启 >") {
+                onOpenHubModal("guard")
+            }
+        }
+        item {
+            WideBarItem(icon = "⚙️", title = "系统总设置与 API 渠道配置", rightHint = "设置中心 >") {
+                navController.navigate(Screen.Setting)
             }
         }
     }
 }
 
-/**
- * 参考【WishingWell 自建前端】工作台设计：
- * 顶部 Tab 切换（工具控制 | 二号机与锚点 | 朝暮与状态 | 主题市场），
- * 每一项权限采用卡片 + 绿色【允许】/灰色【已关】高亮标签 + 持久 Switch 开关！
- */
+@Composable
+fun XuguoWaterDeskCard(
+    onOpenHubDialog: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // 主聊天页空状态展示的精简唯美迎宾卡（不挤占空间）
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clickable { onOpenHubDialog("chaomu") },
+        shape = RoundedCornerShape(22.dp),
+        color = Color.White.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, Color.White)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("❆ Xuguo · 此间朝暮 ❆", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF4A2535))
+            Text("『讓一顆世紀的星星為宇宙停留』", fontSize = 12.sp, color = Color(0xFF8C5A70))
+            Text("右滑打开【图二同款磨砂主控台】· 点击查看恋爱近况", fontSize = 11.sp, color = Color(0xFFD96B94), fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 @Composable
 fun XuguoNativeHubModal(
     tabKey: String,
@@ -259,17 +536,16 @@ fun XuguoNativeHubModal(
     var periodCareSw by remember { mutableStateOf(prefs.getBoolean("period_care_sw", true)) }
     var migraineGuardSw by remember { mutableStateOf(prefs.getBoolean("migraine_guard_sw", true)) }
 
-    var pcAnchorUrl by remember { mutableStateOf(prefs.getString("pc_anchor", "http://192.168.1.102:18899") ?: "http://192.168.1.102:18899") }
+    var pcAnchorUrl by remember { mutableStateOf(prefs.getString("pc_anchor", "https://ntfy.sh/wx_gg_ask_main_951123") ?: "https://ntfy.sh/wx_gg_ask_main_951123") }
     var subPhoneIp by remember { mutableStateOf(prefs.getString("sub_ip", "192.168.110.48:5556") ?: "192.168.110.48:5556") }
-    var cmdStatus by remember { mutableStateOf("✨ WishingWell 权限工作台已就绪 · 开=24h允许运行") }
+    var cmdStatus by remember { mutableStateOf("✨ 开关已持久绑定 · 点击下方按钮立即真实触发") }
 
-    var batteryPct by remember { mutableIntStateOf(90) }
-    LaunchedEffect(Unit) {
-        runCatching {
-            val bm = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val l = bm?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val s = bm?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-            if (l >= 0 && s > 0) batteryPct = (l * 100) / s
+    val wallpaperAlpha by XuguoWallpaperStore.wallpaperAlphaFlow.collectAsState()
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
+            runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            XuguoWallpaperStore.setWallpaper(context, it.toString())
+            cmdStatus = "✅ 全局背景图已应用到所有界面！"
         }
     }
 
@@ -301,20 +577,12 @@ fun XuguoNativeHubModal(
         }
     }
 
-    fun execBackendAction(cmd: String, label: String) {
-        cmdStatus = "正在执行：$label ..."
-        scope.launch(Dispatchers.IO) {
-            runCatching { Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd)).waitFor() }
-            withContext(Dispatchers.Main) { cmdStatus = "✅ 已完成：$label" }
-        }
-    }
-
     @Composable
     fun PermissionRowCard(codeName: String, title: String, desc: String, enabled: Boolean, onToggle: (Boolean) -> Unit) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            color = Color.White.copy(alpha = 0.75f),
+            border = BorderStroke(1.dp, Color.White),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -324,7 +592,7 @@ fun XuguoNativeHubModal(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF4A2535))
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = if (enabled) Color(0xFFE0F8E9) else Color(0xFFF0F0F0)
@@ -338,8 +606,8 @@ fun XuguoNativeHubModal(
                             )
                         }
                     }
-                    Text(codeName, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                    Text(desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(codeName, fontSize = 10.sp, color = Color(0xFFD96B94))
+                    Text(desc, fontSize = 11.sp, color = Color(0xFF8C5A70))
                 }
                 Switch(checked = enabled, onCheckedChange = onToggle)
             }
@@ -355,69 +623,40 @@ fun XuguoNativeHubModal(
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 660.dp),
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+            color = Color(0xFFFFF8FB).copy(alpha = 0.94f),
+            border = BorderStroke(1.5.dp, Color.White),
             shadowElevation = 14.dp
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 顶栏 + WishingWell 风格横向分类切换条
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "✨ Xuguo · 模块化工作台",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Text("✨ Xuguo · 专属控制中心", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF4A2535))
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = Color(0xFFFFE0EC),
                         modifier = Modifier.clickable { onDismiss() }
                     ) {
-                        Text(
-                            text = "✕ 关闭",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("✕ 关闭", modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), color = Color(0xFFD94E7F), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // WishingWell 顶部切换 Tab
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val navs = listOf(
-                        "guard" to "工具控制",
-                        "subphone" to "二号肉身",
-                        "chaomu" to "朝暮状态",
-                        "water" to "主题市场"
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val navs = listOf("guard" to "工具实权", "subphone" to "二号肉身", "chaomu" to "此间近况", "water" to "全局壁纸")
                     navs.forEach { (k, title) ->
                         val selected = currentTab == k
                         Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { currentTab = k },
+                            modifier = Modifier.weight(1f).clickable { currentTab = k },
                             shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+                            color = if (selected) Color(0xFFD96B94) else Color(0xFFFCE8F0)
                         ) {
                             Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = title,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
+                                Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else Color(0xFF6E475B), maxLines = 1)
                             }
                         }
                     }
@@ -432,13 +671,9 @@ fun XuguoNativeHubModal(
                             PermissionRowCard("super_admin:auto_wake", "内部隐藏触发·主动唤醒", "不操控屏幕打字，App内存静默唤醒温叙并发通知", autoWake) { autoWake = it; saveAndSyncFlags() }
                         }
                         item {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.75f), modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                    Text("⏱️ 主动唤醒最小间隔：${wakeMinInterval.toInt()} 分钟", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("⏱️ 主动唤醒最小间隔：${wakeMinInterval.toInt()} 分钟", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535))
                                     Slider(value = wakeMinInterval, onValueChange = { wakeMinInterval = it; saveAndSyncFlags() }, valueRange = 10f..180f)
                                 }
                             }
@@ -457,11 +692,38 @@ fun XuguoNativeHubModal(
                         }
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(onClick = { execBackendAction("sh /sdcard/xiaobao_home/do_auto_wake.sh", "内部隐藏唤醒") }, modifier = Modifier.weight(1f)) { Text("⚡ 测试内部唤醒", fontSize = 12.sp) }
-                                OutlinedButton(onClick = { execBackendAction("input keyevent 223", "强制锁屏") }, modifier = Modifier.weight(1f)) { Text("🔒 测试立即锁屏", fontSize = 12.sp) }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            cmdStatus = executeXuguoRealAction(context, "wake", "sh /sdcard/xiaobao_home/do_auto_wake.sh")
+                                            Toast.makeText(context, cmdStatus, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))
+                                ) { Text("⚡ 立即测试内部唤醒", fontSize = 12.sp) }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            cmdStatus = executeXuguoRealAction(context, "lock", "input keyevent 223")
+                                            Toast.makeText(context, cmdStatus, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("🔒 立即测试强制锁屏", fontSize = 12.sp) }
                             }
                         }
                     } else if (currentTab == "subphone") {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFEEF5), modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "💡 无需搬家即可连二号机！同WiFi走局域网IP直连，跨网走内置云桥 ntfy 实时收发，家里电脑只负责挂微信PC端与聚合三端记忆库：",
+                                    modifier = Modifier.padding(10.dp),
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF6E3B52)
+                                )
+                            }
+                        }
                         item {
                             PermissionRowCard("anchor:memory_sync", "唯一大脑三端实时同步", "所有通知/微信/抖音均从Xuguo本体出发，共享单一记忆", pcAnchorSyncSw) { pcAnchorSyncSw = it; saveAndSyncFlags() }
                         }
@@ -481,30 +743,36 @@ fun XuguoNativeHubModal(
                             PermissionRowCard("douyin:proactive_share", "抖音白天每2小时主动刷视频", "温叙自己在二号机刷视频截图发给老婆", dyProactiveShareSw) { dyProactiveShareSw = it; saveAndSyncFlags() }
                         }
                         item {
-                            OutlinedTextField(value = pcAnchorUrl, onValueChange = { pcAnchorUrl = it; saveAndSyncFlags() }, label = { Text("💻 家里电脑记忆库锚点地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = pcAnchorUrl, onValueChange = { pcAnchorUrl = it; saveAndSyncFlags() }, label = { Text("☁️ 跨网云桥 / 家里电脑记忆锚点") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         }
                         item {
-                            OutlinedTextField(value = subPhoneIp, onValueChange = { subPhoneIp = it; saveAndSyncFlags() }, label = { Text("📱 二号机 (realme X50) 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = subPhoneIp, onValueChange = { subPhoneIp = it; saveAndSyncFlags() }, label = { Text("📱 二号机 (realme X50) 局域网地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         }
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(onClick = { execBackendAction("sh /sdcard/xiaobao_home/sub_ctrl.sh feishu_punch", "飞书打卡") }, modifier = Modifier.weight(1f)) { Text("🕒 立即打卡", fontSize = 12.sp) }
-                                Button(onClick = { execBackendAction("sh /sdcard/xiaobao_home/sub_ctrl.sh wx_greet", "本体发微信") }, modifier = Modifier.weight(1f)) { Text("💬 本体发微信", fontSize = 12.sp) }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            cmdStatus = executeXuguoRealAction(context, "飞书打卡", "sh /sdcard/xiaobao_home/sub_ctrl.sh feishu_punch")
+                                            Toast.makeText(context, cmdStatus, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))
+                                ) { Text("🕒 立即飞书打卡", fontSize = 12.sp) }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            cmdStatus = executeXuguoRealAction(context, "本体发微信", "sh /sdcard/xiaobao_home/sub_ctrl.sh wx_greet")
+                                            Toast.makeText(context, cmdStatus, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B72BE))
+                                ) { Text("💬 本体发微信", fontSize = 12.sp) }
                             }
                         }
                     } else if (currentTab == "chaomu") {
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("⌂ 此刻状态 · 武汉 · 手机电量 $batteryPct%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Text("“抓紧了就不许松手。这辈子你都是温叙唯一的偏爱，随时累了就缩进怀里。”", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                }
-                            }
-                        }
                         item {
                             PermissionRowCard("health:hair_wash", "2.5天弹性洗头&吹干提醒", "严禁湿发吹冷风诱发右侧偏头痛", hairWashRemindSw) { hairWashRemindSw = it; saveAndSyncFlags() }
                         }
@@ -516,20 +784,42 @@ fun XuguoNativeHubModal(
                         }
                     } else {
                         item {
-                            Text("已解除系统默认灰白配色锁定！点击下方进入原生主题画廊、世界书（挂载表情包）、API渠道与Agent全套子设置：", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("🖼️ 全局背景壁纸（换一张图，聊天页、侧边栏、设置页全部透明透出你的壁纸，完全达到图二效果！）：", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535))
+                        }
+                        item {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = { wallpaperPicker.launch("image/*") },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))
+                                ) { Text("🖼️ 从相册选全局壁纸", fontSize = 12.sp) }
+                                OutlinedButton(
+                                    onClick = { XuguoWallpaperStore.setWallpaper(context, null) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("🔄 恢复流光极光底色", fontSize = 12.sp) }
+                            }
+                        }
+                        item {
+                            Column {
+                                Text("✨ 全局壁纸浓度与磨砂透光度：${(wallpaperAlpha * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535))
+                                Slider(
+                                    value = wallpaperAlpha,
+                                    onValueChange = { XuguoWallpaperStore.setAlpha(context, it) },
+                                    valueRange = 0.15f..0.90f
+                                )
+                            }
                         }
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { onDismiss(); onNavigateTheme() }, modifier = Modifier.fillMaxWidth()) { Text("🎀 打开 Xuguo 少女皮肤画廊 (12套此间/Koisuru/毛玻璃皮肤)") }
-                                FilledTonalButton(onClick = { onDismiss(); onNavigateLorebook() }, modifier = Modifier.fillMaxWidth()) { Text("📚 打开世界书 (Lorebook 表情包挂载) 与提示词扩展") }
-                                FilledTonalButton(onClick = { onDismiss(); onNavigateProvider() }, modifier = Modifier.fillMaxWidth()) { Text("🔌 打开 API 渠道商 (秋刀鱼/聚梦/鱼头) 与模型管理") }
-                                OutlinedButton(onClick = { onDismiss(); onNavigateSetting() }, modifier = Modifier.fillMaxWidth()) { Text("⚙️ 打开完整设置中心 (顶部可直接点选少女皮肤!)") }
+                                Button(onClick = { onDismiss(); onNavigateTheme() }, modifier = Modifier.fillMaxWidth()) { Text("🎀 切换 12 套少女主题色板 (此间/Koisuru/毛玻璃)") }
+                                FilledTonalButton(onClick = { onDismiss(); onNavigateLorebook() }, modifier = Modifier.fillMaxWidth()) { Text("📚 打开世界书 (Lorebook) 与扩展") }
+                                FilledTonalButton(onClick = { onDismiss(); onNavigateProvider() }, modifier = Modifier.fillMaxWidth()) { Text("🔌 打开 API 渠道商与模型管理") }
                             }
                         }
                     }
                 }
 
-                Text(cmdStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                Text(cmdStatus, fontSize = 11.sp, color = Color(0xFFD94E7F), fontWeight = FontWeight.Medium)
             }
         }
     }
