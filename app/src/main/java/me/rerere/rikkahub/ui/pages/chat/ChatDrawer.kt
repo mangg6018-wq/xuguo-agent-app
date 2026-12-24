@@ -236,6 +236,7 @@ fun ChatDrawerContent(
 
     // Menu popup 状态
     var showMenuPopup by remember { mutableStateOf(false) }
+    var showOriginalConvList by remember { mutableStateOf(false) }
     var xuguoModalTab by remember { mutableStateOf<String?>(null) }
     if (xuguoModalTab != null) {
         XuguoNativeHubModal(
@@ -414,7 +415,7 @@ fun ChatDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                XuguoWaterDeskCard(onOpenHubDialog = { xuguoModalTab = it })
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { showOriginalConvList = false }.padding(4.dp)) { Text("← 返回 Xuguo 主控台 (Operit视图)", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                 drawerBanners()
                 drawerChrome()
             }
@@ -423,7 +424,7 @@ fun ChatDrawerContent(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                XuguoWaterDeskCard(onOpenHubDialog = { xuguoModalTab = it })
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { showOriginalConvList = false }.padding(4.dp)) { Text("← 返回 Xuguo 主控台 (Operit视图)", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                 drawerBanners()
 
                 // 上方功能区：一块 M3 填充卡片（阴影视作悬浮）。这里刻意不用 hazeGlass——两张固定
@@ -474,6 +475,16 @@ fun ChatDrawerContent(
         drawerTonalElevation = 0.dp,
     ) {
         // 列表铺满整块，从上下玻璃卡片下方滚过；上方功能区固定悬浮，底部功能区浮在列表之上。
+        if (!showOriginalConvList) {
+            XuguoOperitStyleDrawer(
+                navController = navController,
+                vm = vm,
+                settings = settings,
+                current = current,
+                onOpenHubModal = { xuguoModalTab = it },
+                onOpenOriginalConversations = { showOriginalConvList = true }
+            )
+        } else {
         Box(modifier = Modifier.fillMaxSize()) {
             ConversationList(
                 current = current,
