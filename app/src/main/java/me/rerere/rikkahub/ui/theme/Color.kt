@@ -175,8 +175,8 @@ object CustomColors {
     val topBarColors: TopAppBarColors
         @Composable get() {
             return if (!LocalDarkMode.current) TopAppBarDefaults.topAppBarColors(
-                containerColor = colorScheme.surfaceContainer,
-                scrolledContainerColor = colorScheme.surfaceContainer
+                containerColor = colorScheme.surfaceContainer.copy(alpha = 0.55f),
+                scrolledContainerColor = colorScheme.surfaceContainer.copy(alpha = 0.72f)
             ) else TopAppBarDefaults.topAppBarColors()
         }
 
@@ -184,8 +184,8 @@ object CustomColors {
         @Composable get() = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer)
 
     val cardColorsOnSurfaceContainer: CardColors
-        @Composable get() = CardDefaults.cardColors(containerColor = colorScheme.surfaceBright)
+        @Composable get() = CardDefaults.cardColors(containerColor = colorScheme.surfaceBright.copy(alpha = 0.68f))
 
     val listItemColors: ListItemColors
-        @Composable get() = ListItemDefaults.colors(containerColor = colorScheme.surfaceBright)
+        @Composable get() = ListItemDefaults.colors(containerColor = colorScheme.surfaceBright.copy(alpha = 0.68f))
 }
