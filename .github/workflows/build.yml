@@ -192,12 +192,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish Signed arm64 APK to Release v10.0.0
+      - name: Publish Signed arm64 APK to Release v11.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK_FILE=$(find app/build/outputs/apk/pure/ -name "*arm64-v8a*.apk" | head -n1)
           [ -z "$APK_FILE" ] && APK_FILE=$(find app/build/outputs/apk/pure/ -name "*.apk" | head -n1)
-          cp "$APK_FILE" Xuguo_V10.0.apk
-          gh release delete v10.0.0 -y || true
-          gh release create v10.0.0 Xuguo_V10.0.apk --title "Xuguo V10.0 此间粉嫩原生版" --notes "Signed arm64 native APK"
+          cp "$APK_FILE" Xuguo_V11.0.apk
+          gh release delete v11.0.0 -y || true
+          gh release create v11.0.0 Xuguo_V11.0.apk --title "Xuguo V11.0 此间粉嫩原生版" --notes "Signed arm64 native APK"
