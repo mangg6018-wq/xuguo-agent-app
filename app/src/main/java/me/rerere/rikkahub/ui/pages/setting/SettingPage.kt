@@ -88,6 +88,10 @@ import me.rerere.rikkahub.ui.components.ui.icons.TencentQQIcon
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.Navigator
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.PresetThemes
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
 import me.rerere.rikkahub.utils.joinQQGroup
 import me.rerere.rikkahub.utils.openUrl
 import me.rerere.rikkahub.utils.plus
@@ -157,6 +161,27 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
             contentPadding = innerPadding + PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item("xuguo_skin_bar") {
+                CardGroup(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    title = { Text("🎀 Xuguo 专属少女皮肤 (点击即刻换肤)") }
+                ) {
+                    item(
+                        headlineContent = {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(PresetThemes) { preset ->
+                                    FilterChip(
+                                        selected = settings.themeId == preset.id,
+                                        onClick = { vm.updateSettings(settings.copy(themeId = preset.id, dynamicColor = false)) },
+                                        label = { preset.name() }
+                                    )
+                                }
+                            }
+                        },
+                        supportingContent = { Text("已解除系统默认灰白配色锁定 · 滑动上方胶囊一键切换全套皮肤") }
+                    )
+                }
+            }
             if (settings.isNotConfigured()) {
                 item {
                     ProviderConfigWarningCard(navController)
