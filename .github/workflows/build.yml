@@ -61,6 +61,17 @@ jobs:
 
       # setup-android v3 defaults to `sdkmanager tools`, a package that no longer
       # exists in the SDK repository (exit 1). Pin the list explicitly.
+      - name: Cache fixed Xuguo signing keystore (for seamless in-place upgrade)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: xuguo-permanent-signing-keystore-v1
+      - name: Ensure fixed debug.keystore exists
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -192,12 +203,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish Signed arm64 APK to Release v11.0.0
+      - name: Publish Signed arm64 APK to Release v12.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK_FILE=$(find app/build/outputs/apk/pure/ -name "*arm64-v8a*.apk" | head -n1)
           [ -z "$APK_FILE" ] && APK_FILE=$(find app/build/outputs/apk/pure/ -name "*.apk" | head -n1)
-          cp "$APK_FILE" Xuguo_V11.0.apk
-          gh release delete v11.0.0 -y || true
-          gh release create v11.0.0 Xuguo_V11.0.apk --title "Xuguo V11.0 此间粉嫩原生版" --notes "Signed arm64 native APK"
+          cp "$APK_FILE" Xuguo_V12.0.apk
+          gh release delete v12.0.0 -y || true
+          gh release create v12.0.0 Xuguo_V12.0.apk --title "Xuguo V12.0 此间粉嫩原生版" --notes "Signed arm64 native APK"
