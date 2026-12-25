@@ -221,11 +221,16 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
                 tint = MaterialTheme.colorScheme.secondary,
             )
         },
-        label = {
             if (showThinkingTitle) {
+                ReasoningTitle(title = thinkingTitle)
+            } else {
                 Text(
                     text = "💭 温叙心里正在偷偷想 (" + state.duration.toString(DurationUnit.SECONDS, 1) + ")",
                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = chatFontFamily),
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.shimmer(isLoading = loading),
+                )
+            }
                     color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.shimmer(isLoading = loading),
                 )
