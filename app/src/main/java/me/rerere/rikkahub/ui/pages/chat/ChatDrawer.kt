@@ -484,7 +484,8 @@ fun ChatDrawerContent(
                 onOpenHubModal = { xuguoModalTab = it },
                 onOpenOriginalConversations = { showOriginalConvList = true }
             )
-        } else {
+            return@ModalDrawerSheet
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             ConversationList(
                 current = current,
