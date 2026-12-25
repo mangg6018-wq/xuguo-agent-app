@@ -464,7 +464,7 @@ private fun ChatPageContent(
     TTSAutoPlay(vm = vm, setting = setting, conversation = conversation)
 
     Surface(
-        color = MaterialTheme.colorScheme.background,
+        color = Color.Transparent,
         modifier = Modifier.fillMaxSize()
     ) {
         AssistantBackground(
@@ -586,6 +586,17 @@ private fun ChatPageContent(
             // The title bar rides above the message list, so its measured height is what the list
             // has to stay clear of at rest; the rest of the inset becomes content padding, which is
             // what lets messages scroll underneath the bar.
+            var xuguoPageModalTab by remember { mutableStateOf<String?>(null) }
+            if (xuguoPageModalTab != null) {
+                XuguoNativeHubModal(
+                    tabKey = xuguoPageModalTab!!,
+                    onDismiss = { xuguoPageModalTab = null },
+                    onNavigateSetting = { navController.navigate(Screen.Setting) },
+                    onNavigateLorebook = { navController.navigate(Screen.Extensions) },
+                    onNavigateProvider = { navController.navigate(Screen.SettingProvider) },
+                    onNavigateTheme = { navController.navigate(Screen.SettingTheme) }
+                )
+            }
             var topBarHeightPx by remember { mutableStateOf(0) }
             val topBarHeight = with(LocalDensity.current) { topBarHeightPx.toDp() }
             val layoutDirection = LocalLayoutDirection.current
@@ -755,6 +766,7 @@ private fun ChatPageContent(
                         .fillMaxWidth()
                         .onSizeChanged { topBarHeightPx = it.height },
                 ) {
+                    Column {
                     if (setting.displaySetting.cleanLayout) {
                         CleanTopBarPanel(settings = setting, hazeState = hazeState) {
                             CleanTopBar(
