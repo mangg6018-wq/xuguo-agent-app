@@ -61,12 +61,6 @@ jobs:
 
       # setup-android v3 defaults to `sdkmanager tools`, a package that no longer
       # exists in the SDK repository (exit 1). Pin the list explicitly.
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
-          accept-android-sdk-licenses: true
-
       # NOTE: do *not* cache $ANDROID_HOME/ndk. The runner image already ships
       # the NDKs, AGP never downloads one on this project, and the archive is
       # ~2 GB — saving it alone cost ~7 minutes while restoring it merely
