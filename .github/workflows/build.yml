@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -61,17 +61,6 @@ jobs:
 
       # setup-android v3 defaults to `sdkmanager tools`, a package that no longer
       # exists in the SDK repository (exit 1). Pin the list explicitly.
-      - name: Cache fixed Xuguo signing keystore (for seamless in-place upgrade)
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: xuguo-permanent-signing-keystore-v1
-      - name: Ensure fixed debug.keystore exists
-        run: |
-          mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -82,6 +71,18 @@ jobs:
       # the NDKs, AGP never downloads one on this project, and the archive is
       # ~2 GB — saving it alone cost ~7 minutes while restoring it merely
       # overwrote files that were already on disk.
+      - name: Cache fixed Xuguo signing keystore (for seamless in-place upgrade)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: xuguo-permanent-signing-keystore-v1
+      - name: Ensure fixed debug.keystore & accept all SDK licenses
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Install ccache
         run: |
           # ubuntu-latest does not ship ccache, so ANDROID_USE_CCACHE alone did
@@ -175,7 +176,7 @@ jobs:
             echo "fast lane: -PskipLintVital"
             FLAGS="-PskipLintVital"
           fi
-          ./gradlew :app:assemblePure -PskipLintVital $FLAGS --stacktrace
+          ./gradlew :app:assemblePure :app:testPureUnitTest :ai:testDebugUnitTest $FLAGS --stacktrace
 
       - name: Show pure APK sizes
         run: ls -la app/build/outputs/apk/pure/*.apk || true
@@ -203,12 +204,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish Signed arm64 APK to Release v12.0.0
+      - name: Publish Xuguo V12.0 Release APK
+        uses: softprops/action-gh-release@v2
+        if: success()
+        with:
+          tag_name: v12.0.0
+          name: "Xuguo V12.0 此间×Operit脱胎换骨版"
+          files: |
+            app/build/outputs/apk/pure/app-universal-pure.apk
+          overwrite: true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          APK_FILE=$(find app/build/outputs/apk/pure/ -name "*arm64-v8a*.apk" | head -n1)
-          [ -z "$APK_FILE" ] && APK_FILE=$(find app/build/outputs/apk/pure/ -name "*.apk" | head -n1)
-          cp "$APK_FILE" Xuguo_V12.0.apk
-          gh release delete v12.0.0 -y || true
-          gh release create v12.0.0 Xuguo_V12.0.apk --title "Xuguo V12.0 此间粉嫩原生版" --notes "Signed arm64 native APK"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
