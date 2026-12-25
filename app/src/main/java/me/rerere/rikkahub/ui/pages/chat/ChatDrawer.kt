@@ -430,6 +430,16 @@ fun ChatDrawerContent(
                 // 上方功能区：一块 M3 填充卡片（阴影视作悬浮）。这里刻意不用 hazeGlass——两张固定
                 // 卡片下方没有可折射的内容（对话列表为它们留了上下 padding），空背板会让玻璃把
                 // 自己的边缘渲染成一圈灰边，卡片中心与边缘出现明显色差，所以直接换成纯色卡片。
+        if (!showOriginalConvList) {
+            XuguoOperitStyleDrawer(
+                navController = navController,
+                vm = vm,
+                settings = settings,
+                current = current,
+                onOpenHubModal = { xuguoModalTab = it },
+                onOpenOriginalConversations = { showOriginalConvList = true }
+            )
+        } else {
                 // Over a photo (API 31+) the card is frosted instead. No shadow then: it would show
                 // through the translucent tint as a grey rim.
                 Surface(
@@ -475,17 +485,6 @@ fun ChatDrawerContent(
         drawerTonalElevation = 0.dp,
     ) {
         // 列表铺满整块，从上下玻璃卡片下方滚过；上方功能区固定悬浮，底部功能区浮在列表之上。
-        if (!showOriginalConvList) {
-            XuguoOperitStyleDrawer(
-                navController = navController,
-                vm = vm,
-                settings = settings,
-                current = current,
-                onOpenHubModal = { xuguoModalTab = it },
-                onOpenOriginalConversations = { showOriginalConvList = true }
-            )
-            return@ModalDrawerSheet
-        }
         Box(modifier = Modifier.fillMaxSize()) {
             ConversationList(
                 current = current,
@@ -642,6 +641,7 @@ fun ChatDrawerContent(
                             contentDescription = stringResource(R.string.assistant_page_title),
                             onClick = { navController.navigate(Screen.Assistant) },
                         )
+        }
 
                         Box(modifier = if (drawerCapsules) Modifier.weight(1f) else Modifier) {
                             DrawerAction(
