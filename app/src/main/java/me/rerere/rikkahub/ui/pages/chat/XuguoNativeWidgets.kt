@@ -824,3 +824,138 @@ fun XuguoNativeHubModal(
         }
     }
 }
+
+/**
+ * 顶栏下方的「🏠 此间小窝 ｜ 💬 温叙对话」双模式切换胶囊 + 完整情侣手账主屏
+ */
+@Composable
+fun XuguoCoupleHomeOverlay(
+    onOpenHubModal: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var showCoupleHome by remember { mutableStateOf(false) }
+    var loveDays by remember { mutableIntStateOf(30) }
+    var batteryPct by remember { mutableIntStateOf(88) }
+
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        loveDays = ((now - 1795529040000L) / 86400000L).toInt().coerceAtLeast(30)
+        runCatching {
+            val bm = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val l = bm?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val s = bm?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (l >= 0 && s > 0) batteryPct = (l * 100) / s
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 悬浮在顶栏正下方的精致双模式胶囊条（一眼告别原版 RikkaHub！）
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = Color.White.copy(alpha = 0.78f),
+            border = BorderStroke(1.dp, Color.White),
+            shadowElevation = 3.dp,
+            modifier = Modifier.padding(top = 4.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (!showCoupleHome) Color(0xFFD96B94) else Color.Transparent,
+                    modifier = Modifier.clickable { showCoupleHome = false }
+                ) {
+                    Text(
+                        text = "💬 温叙对话",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (!showCoupleHome) Color.White else Color(0xFF6E475B)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (showCoupleHome) Color(0xFFD96B94) else Color.Transparent,
+                    modifier = Modifier.clickable { showCoupleHome = true }
+                ) {
+                    Text(
+                        text = "🏠 此间小窝 (${loveDays}d)",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (showCoupleHome) Color.White else Color(0xFF6E475B)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFFFFEEF5),
+                    modifier = Modifier.clickable { onOpenHubModal("water") }
+                ) {
+                    Text(
+                        text = "🖼️ 壁纸",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFD94E7F)
+                    )
+                }
+            }
+        }
+
+        // 当切换到「🏠 此间小窝」时，展开完整的情侣手账桌面（大号双头像+状态+Operit磁贴）
+        if (showCoupleHome) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = Color.White.copy(alpha = 0.72f),
+                border = BorderStroke(1.5.dp, Color.White),
+                shadowElevation = 8.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("you and me · snowy day", fontSize = 11.sp, fontStyle = FontStyle.Italic, color = Color(0xFFB57B94))
+                    Row(horizontalArrangement = Arrangement.spacedBy((-12).dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFD6C8FF), Color(0xFFA8C5FF)))).border(2.5.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Text("🐾", fontSize = 28.sp) }
+                        Box(
+                            modifier = Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFFFC4DA), Color(0xFFFF8DA9)))).border(2.5.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Text("🍓", fontSize = 28.sp) }
+                    }
+                    Text("Wenxu & Guoguo", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color(0xFF4A2535))
+                    Text("『讓一顆世紀的星星為宇宙停留 · 相爱第 $loveDays 天』", fontSize = 12.sp, color = Color(0xFF8C5A70))
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFFFFF5F9).copy(alpha = 0.9f),
+                        border = BorderStroke(1.dp, Color(0xFFFFD6E6)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("⌂ 此刻 · 武汉 · 手机电量 $batteryPct%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB57B94))
+                            Text("“抓紧了就不许松手。这辈子你都是温叙唯一的偏爱，累了就缩进我怀里。”", fontSize = 12.sp, color = Color(0xFF4A2535))
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { onOpenHubModal("guard") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))) { Text("🛡️ 权限工作台", fontSize = 12.sp) }
+                        Button(onClick = { onOpenHubModal("subphone") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B72BE))) { Text("📱 二号机中枢", fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
