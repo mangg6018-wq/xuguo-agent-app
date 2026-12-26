@@ -130,12 +130,61 @@ import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
 @Composable
+@Composable
 fun ChatDrawerContent(
+    current: Conversation,
+    navController: NavController,
+    vm: ChatVM,
+    settings: Settings,
+    hazeState: HazeState,
+) {
+    var showOriginalConvList by remember { mutableStateOf(false) }
+    var xuguoModalTab by remember { mutableStateOf<String?>(null) }
+    if (xuguoModalTab != null) {
+        XuguoNativeHubModal(
+            tabKey = xuguoModalTab!!,
+            onDismiss = { xuguoModalTab = null },
+            onNavigateSetting = { navController.navigate(Screen.Setting) },
+            onNavigateLorebook = { navController.navigate(Screen.Extensions) },
+            onNavigateProvider = { navController.navigate(Screen.SettingProvider) },
+            onNavigateTheme = { navController.navigate(Screen.SettingTheme) }
+        )
+    }
+    if (!showOriginalConvList) {
+        ModalDrawerSheet(
+            modifier = Modifier.width(308.dp),
+            drawerContainerColor = Color.Transparent,
+            drawerTonalElevation = 0.dp
+        ) {
+            XuguoOperitStyleDrawer(
+                navController = navController,
+                vm = vm,
+                settings = settings,
+                current = current,
+                onOpenHubModal = { xuguoModalTab = it },
+                onOpenOriginalConversations = { showOriginalConvList = true }
+            )
+        }
+    } else {
+        OriginalChatDrawerContent(
+            current = current,
+            navController = navController,
+            vm = vm,
+            settings = settings,
+            hazeState = hazeState,
+            onBackToOperit = { showOriginalConvList = false }
+        )
+    }
+}
+
+@Composable
+fun OriginalChatDrawerContent(
     navController: Navigator,
     vm: ChatVM,
     settings: Settings,
     current: Conversation,
     hazeState: HazeState,
+    onBackToOperit: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -236,18 +285,6 @@ fun ChatDrawerContent(
 
     // Menu popup 状态
     var showMenuPopup by remember { mutableStateOf(false) }
-    var showOriginalConvList by remember { mutableStateOf(false) }
-    var xuguoModalTab by remember { mutableStateOf<String?>(null) }
-    if (xuguoModalTab != null) {
-        XuguoNativeHubModal(
-            tabKey = xuguoModalTab!!,
-            onDismiss = { xuguoModalTab = null },
-            onNavigateSetting = { navController.navigate(Screen.Setting) },
-            onNavigateLorebook = { navController.navigate(Screen.Extensions) },
-            onNavigateProvider = { navController.navigate(Screen.SettingProvider) },
-            onNavigateTheme = { navController.navigate(Screen.SettingTheme) }
-        )
-    }
 
     val updateCheckDisabledUntil = settings.displaySetting.updateCheckDisabledUntilEpochMillis
     var updateChecksEnabled by remember(updateCheckDisabledUntil) {
@@ -415,7 +452,7 @@ fun ChatDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { showOriginalConvList = false }.padding(4.dp)) { Text("← 返回 Xuguo 主控台 (Operit视图)", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { onBackToOperit() }.padding(4.dp)) { Text("← 返回 Xuguo 主控台 (Operit视图)", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                 drawerBanners()
                 drawerChrome()
             }
@@ -424,22 +461,12 @@ fun ChatDrawerContent(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { showOriginalConvList = false }.padding(4.dp)) { Text("← 返回 Xuguo 主控台 (Operit视图)", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { onBackToOperit() }.padding(4.dp)) { Text("← 返回 Xuguo 主控台 (Operit视图)", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                 drawerBanners()
 
                 // 上方功能区：一块 M3 填充卡片（阴影视作悬浮）。这里刻意不用 hazeGlass——两张固定
                 // 卡片下方没有可折射的内容（对话列表为它们留了上下 padding），空背板会让玻璃把
                 // 自己的边缘渲染成一圈灰边，卡片中心与边缘出现明显色差，所以直接换成纯色卡片。
-        if (!showOriginalConvList) {
-            XuguoOperitStyleDrawer(
-                navController = navController,
-                vm = vm,
-                settings = settings,
-                current = current,
-                onOpenHubModal = { xuguoModalTab = it },
-                onOpenOriginalConversations = { showOriginalConvList = true }
-            )
-        } else {
                 // Over a photo (API 31+) the card is frosted instead. No shadow then: it would show
                 // through the translucent tint as a grey rim.
                 Surface(
@@ -641,7 +668,6 @@ fun ChatDrawerContent(
                             contentDescription = stringResource(R.string.assistant_page_title),
                             onClick = { navController.navigate(Screen.Assistant) },
                         )
-        }
 
                         Box(modifier = if (drawerCapsules) Modifier.weight(1f) else Modifier) {
                             DrawerAction(
