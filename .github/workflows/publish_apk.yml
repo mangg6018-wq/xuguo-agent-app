@@ -1,6 +1,9 @@
 name: publish-arm64-apk
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/publish_apk.yml'
 permissions:
   contents: write
   actions: read
@@ -13,17 +16,15 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: 51283713676
+          run-id: 52267643606
           name: apk-pure
           path: out
-      - name: Pick arm64 APK and publish Release
+      - name: Pick arm64 APK and publish Release v12.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          find out/ -type f
           APK_FILE=$(find out/ -name "*arm64-v8a*.apk" | head -n1)
           [ -z "$APK_FILE" ] && APK_FILE=$(find out/ -name "*.apk" | head -n1)
-          cp "$APK_FILE" Xuguo_Native_V9.0_arm64.apk
-          ls -lh Xuguo_Native_V9.0_arm64.apk
-          gh release delete v9.0.0 -y || true
-          gh release create v9.0.0 Xuguo_Native_V9.0_arm64.apk --title "叙果原生正式版 V9.0" --notes "Signed arm64-v8a native APK"
+          cp "$APK_FILE" Xuguo_V12.0.apk
+          gh release delete v12.0.0 -y --cleanup-tag || true
+          gh release create v12.0.0 Xuguo_V12.0.apk --title "Xuguo V12.0 Ultimate" --notes "Signed arm64-v8a native APK"
