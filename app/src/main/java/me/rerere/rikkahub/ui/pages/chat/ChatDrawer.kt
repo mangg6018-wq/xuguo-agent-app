@@ -130,10 +130,9 @@ import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
 @Composable
-@Composable
 fun ChatDrawerContent(
     current: Conversation,
-    navController: NavController,
+    navController: Navigator,
     vm: ChatVM,
     settings: Settings,
     hazeState: HazeState,
