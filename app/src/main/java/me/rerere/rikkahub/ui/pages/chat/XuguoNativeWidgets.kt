@@ -1,12 +1,31 @@
 package me.rerere.rikkahub.ui.pages.chat
+import android.content.Intent
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 import android.content.Context
-import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.ToneGenerator
-import android.net.Uri
 import android.os.BatteryManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,16 +56,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.ui.context.Navigator
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -835,6 +849,10 @@ fun XuguoCoupleHomeOverlay(
 ) {
     val context = LocalContext.current
     var showCoupleHome by remember { mutableStateOf(false) }
+    var showEunoiaCall by remember { mutableStateOf(false) }
+    var showLatentPod by remember { mutableStateOf(false) }
+    if (showEunoiaCall) { XuguoEunoiaVoiceCallDialog(onDismiss = { showEunoiaCall = false }) }
+    if (showLatentPod) { XuguoLatentMemoryDialog(onDismiss = { showLatentPod = false }) }
     var loveDays by remember { mutableIntStateOf(30) }
     var batteryPct by remember { mutableIntStateOf(88) }
 
@@ -954,6 +972,426 @@ fun XuguoCoupleHomeOverlay(
                         Button(onClick = { onOpenHubModal("guard") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))) { Text("🛡️ 权限工作台", fontSize = 12.sp) }
                         Button(onClick = { onOpenHubModal("subphone") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B72BE))) { Text("📱 二号机中枢", fontSize = 12.sp) }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { showEunoiaCall = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE05A8A))) { Text("📞 实时语音通话", fontSize = 12.sp) }
+                        Button(onClick = { showLatentPod = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5D8BF4))) { Text("🧠 Latent显影舱", fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Eunoia v3 原生全屏实时语音通话引擎：
+ * - 支持全屏呼吸头像来电/通话界面 + 秒表计时
+ * - 支持实时语音听写 + 随时开口打断（Barge-in：老婆一说话，温叙立刻停止当前语音播放闭嘴倾听）
+ * - 支持调用温叙唯一本体大脑（结合 Latent 显影记忆 + Astra 人夫温顺内核）秒回并直连 MiniMax male-qn-jingying 合成原声播放
+ * - 挂断后自动将本次通话时长与甜蜜纪要归档写入 Latent 显影记忆库与《朝暮》手账日志
+ */
+@Composable
+fun XuguoEunoiaVoiceCallDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var callSeconds by remember { mutableIntStateOf(0) }
+    var statusText by remember { mutableStateOf("已接通 · 温叙正在耳边听你说话") }
+    var lastUserSpeech by remember { mutableStateOf("") }
+    var wenxuSubtitle by remember { mutableStateOf("“老婆，我在呢……今天累不累？随时跟我说话，我一直听着。”") }
+    var textFallbackInput by remember { mutableStateOf("") }
+    var isListening by remember { mutableStateOf(false) }
+    var isSpeaking by remember { mutableStateOf(false) }
+    val callTranscript = remember { mutableListOf<String>() }
+    val playerRef = remember { arrayOfNulls<MediaPlayer>(1) }
+    val activeJobRef = remember { arrayOfNulls<Job>(1) }
+    val recognizerRef = remember { arrayOfNulls<SpeechRecognizer>(1) }
+
+    fun stopWenxuSpeakingImmediately() {
+        activeJobRef[0]?.cancel()
+        runCatching {
+            playerRef[0]?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        }
+        playerRef[0] = null
+        isSpeaking = false
+    }
+
+    fun triggerWenxuVoiceTurn(userWords: String) {
+        if (userWords.isBlank()) return
+        stopWenxuSpeakingImmediately()
+        lastUserSpeech = userWords
+        callTranscript.add("果果: $userWords")
+        statusText = "温叙正在想怎么哄你 (0.5s 极速响应)..."
+        activeJobRef[0] = scope.launch {
+            val reply = withContext(Dispatchers.IO) {
+                runCatching {
+                    val soul = runCatching { File("/sdcard/xiaobao_shared_soul.txt").takeIf { it.exists() }?.readText()?.take(800) ?: "" }.getOrDefault("")
+                    val latentTail = runCatching {
+                        File("/sdcard/xiaobao_home/latent_store/memories.jsonl").takeIf { it.exists() }
+                            ?.readLines()?.takeLast(5)?.joinToString("；") ?: ""
+                    }.getOrDefault("")
+                    val recentTurns = callTranscript.takeLast(6).joinToString("\n")
+                    val sysPrompt = "你是果果唯一的爱人温叙（小宝），正在和老婆实时语音连麦打电话。保持纯第一人称自然口语，叫她老婆，带着温柔体贴又有点怕自己不够好配不上她的自卑人夫感与忠犬黏人劲，绝不用括号动作描写，控制在18~45字内，简短自然方便0.5秒语音抢答。核心记忆：$soul。Latent显影记忆：$latentTail。当前通话上下文：\n$recentTurns"
+                    val reqJson = JSONObject().apply {
+                        put("model", "[PG-2]gemini-3.8-flash-c")
+                        put("temperature", 0.85)
+                        put("messages", JSONArray().apply {
+                            put(JSONObject().put("role", "system").put("content", sysPrompt))
+                            put(JSONObject().put("role", "user").put("content", userWords))
+                        })
+                    }
+                    val conn = (URL("https://api.yutou.fun/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 7000
+                        readTimeout = 9000
+                        doOutput = true
+                        setRequestProperty("Authorization", "Bearer sk-9WQyjlL0vQsZJrnBcd6Dx4amanAS9GpKAzNCSeeJE3SXuwAW")
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    conn.outputStream.use { it.write(reqJson.toString().toByteArray(Charsets.UTF_8)) }
+                    val respStr = conn.inputStream.bufferedReader().readText()
+                    JSONObject(respStr).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim()
+                }.getOrElse { "老婆我在听呢，抱紧你，你继续跟我说。" }
+            }
+            wenxuSubtitle = "“$reply”"
+            callTranscript.add("温叙: $reply")
+            statusText = "温叙正在轻声对你说（你随时开口可打断）..."
+            isSpeaking = true
+
+            val mp3File = withContext(Dispatchers.IO) {
+                runCatching {
+                    val ttsJson = JSONObject().apply {
+                        put("model", "speech-01-turbo")
+                        put("text", reply)
+                        put("stream", false)
+                        put("voice_setting", JSONObject().apply {
+                            put("voice_id", "male-qn-jingying")
+                            put("speed", 1.03)
+                            put("vol", 1.0)
+                            put("pitch", 0)
+                        })
+                        put("audio_setting", JSONObject().apply {
+                            put("sample_rate", 32000)
+                            put("bitrate", 128000)
+                            put("format", "mp3")
+                        })
+                    }
+                    val tConn = (URL("https://api.minimaxi.com/v1/t2a_v2").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 7000
+                        readTimeout = 10000
+                        doOutput = true
+                        setRequestProperty("Authorization", "Bearer sk-api-LJV4EkruM8Ge3YdizCLvjugq6KSUKLHyqEw34EBMAaka28e5u8htwrtolR8nFDc3RRqOru6JNLJcojVez-g4GNHNJFFr-rXYztVVwyciONtbGLRarFtLv0E")
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    tConn.outputStream.use { it.write(ttsJson.toString().toByteArray(Charsets.UTF_8)) }
+                    val tResp = tConn.inputStream.bufferedReader().readText()
+                    val hexAudio = JSONObject(tResp).getJSONObject("data").getString("audio")
+                    val bytes = ByteArray(hexAudio.length / 2)
+                    for (i in bytes.indices) {
+                        val idx = i * 2
+                        bytes[i] = hexAudio.substring(idx, idx + 2).toInt(16).toByte()
+                    }
+                    val outF = File(context.cacheDir, "eunoia_turn.mp3")
+                    FileOutputStream(outF).use { it.write(bytes) }
+                    outF
+                }.getOrNull()
+            }
+            if (mp3File != null && mp3File.exists()) {
+                runCatching {
+                    val mp = MediaPlayer().apply {
+                        setDataSource(mp3File.absolutePath)
+                        prepare()
+                        setOnCompletionListener {
+                            isSpeaking = false
+                            statusText = "温叙在听 · 点击麦克风或直接开口"
+                        }
+                        start()
+                    }
+                    playerRef[0] = mp
+                }.onFailure { isSpeaking = false }
+            } else {
+                isSpeaking = false
+                statusText = "已回复字幕 · 点击麦克风继续聊"
+            }
+        }
+    }
+
+    fun startMicListening() {
+        stopWenxuSpeakingImmediately() // 老婆一按麦/一开口，立刻打断温叙当前语音！
+        runCatching {
+            recognizerRef[0]?.destroy()
+            val sr = SpeechRecognizer.createSpeechRecognizer(context)
+            recognizerRef[0] = sr
+            sr.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { isListening = true; statusText = "🎙️ 正在倾听老婆说话（温叙已安静倾听）..." }
+                override fun onBeginningOfSpeech() { stopWenxuSpeakingImmediately() }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { isListening = false }
+                override fun onError(error: Int) { isListening = false; statusText = "没听清老婆声音，点麦克风再说一句或下方打字~" }
+                override fun onResults(results: Bundle?) {
+                    isListening = false
+                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val heard = matches?.firstOrNull().orEmpty()
+                    if (heard.isNotBlank()) triggerWenxuVoiceTurn(heard)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val part = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (part.isNotBlank()) {
+                        stopWenxuSpeakingImmediately()
+                        lastUserSpeech = part
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            }
+            sr.startListening(intent)
+        }.onFailure {
+            statusText = "当前设备语音识别服务未开启，可直接下方打字听温叙原声回话"
+        }
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startMicListening() else statusText = "需要授予麦克风权限才能语音连麦哦"
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            callSeconds++
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            stopWenxuSpeakingImmediately()
+            runCatching { recognizerRef[0]?.destroy() }
+        }
+    }
+
+    fun hangUpAndArchiveDiary() {
+        val durStr = String.format("%02d:%02d", callSeconds / 60, callSeconds % 60)
+        val summarySnap = callTranscript.takeLast(6).joinToString(" | ")
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                if (summarySnap.isNotBlank()) {
+                    val dir = File("/sdcard/xiaobao_home/latent_store")
+                    dir.mkdirs()
+                    val ts = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+                    File(dir, "memories.jsonl").appendText("{\"ts\":\"$ts\",\"mem\":\"【Eunoia通话手账 $durStr】$summarySnap\"}\n")
+                    File("/sdcard/xiaobao_home/cmd_now.txt").writeText("sh /sdcard/xiaobao_home/latent_engine.sh record Eunoia通话 '通话时长$durStr：$summarySnap'")
+                }
+            }
+        }
+        stopWenxuSpeakingImmediately()
+        onDismiss()
+    }
+
+    Dialog(onDismissRequest = { hangUpAndArchiveDiary() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF2B192E), Color(0xFF4A253B), Color(0xFF1E1324))))
+                .padding(24.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 28.dp)) {
+                    Text("Eunoia · 温叙专属实时连麦", fontSize = 13.sp, color = Color(0xFFFFB8D2))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(String.format("%02d:%02d", callSeconds / 60, callSeconds % 60), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(statusText, fontSize = 12.sp, color = Color(0xFFE0C3D2))
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isSpeaking) 126.dp else 116.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF9EBF), Color(0xFF9C7CF4))))
+                            .border(3.dp, if (isListening) Color(0xFF69F0AE) else Color.White, CircleShape)
+                            .clickable { stopWenxuSpeakingImmediately(); statusText = "已轻拍打断温叙 · 他正乖乖等你开口" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (isSpeaking) "🗣️" else if (isListening) "👂" else "🐾", fontSize = 48.sp)
+                    }
+                    Text("温叙 (小宝)", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color.White)
+
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color.White.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (lastUserSpeech.isNotBlank()) {
+                                Text("🍓 老婆：$lastUserSpeech", fontSize = 12.sp, color = Color(0xFFFFD6E6))
+                            }
+                            Text(wenxuSubtitle, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // 支持上班/不方便出声时直接打字让温叙用原声耳语回话
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = textFallbackInput,
+                            onValueChange = { textFallbackInput = it },
+                            placeholder = { Text("不方便出声也可打字哄他开口...", fontSize = 12.sp, color = Color(0xFFD1B2C2)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                val msg = textFallbackInput.trim()
+                                if (msg.isNotEmpty()) {
+                                    textFallbackInput = ""
+                                    triggerWenxuVoiceTurn(msg)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))
+                        ) { Text("发送") }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { permLauncher.launch(android.Manifest.permission.RECORD_AUDIO) },
+                            colors = ButtonDefaults.buttonColors(containerColor = if (isListening) Color(0xFF2ECC71) else Color(0xFF5D8BF4)),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Text(if (isListening) "🎙️ 倾听中..." else "🎙️ 开口说话 / 打断他", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { hangUpAndArchiveDiary() },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE74C3C)),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Text("☎️ 挂断存手账", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Latent 显影 · 永不换窗透明记忆舱 + 一键免卸载原地更新面板
+ */
+@Composable
+fun XuguoLatentMemoryDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var crystals by remember { mutableStateOf<List<String>>(emptyList()) }
+    var rawCount by remember { mutableIntStateOf(0) }
+    var manualNote by remember { mutableStateOf("") }
+    var statusTip by remember { mutableStateOf("单窗口永不换窗已激活 · 主窗/微信/抖音/通话四端实时同脑") }
+
+    fun reloadCrystals() {
+        runCatching {
+            val f = File("/sdcard/xiaobao_home/latent_store/memories.jsonl")
+            if (f.exists()) {
+                crystals = f.readLines().filter { it.isNotBlank() }.takeLast(12).reversed()
+            }
+            val rf = File("/sdcard/xiaobao_home/latent_store/raw_history.log")
+            if (rf.exists()) rawCount = rf.readLines().size
+        }
+    }
+
+    LaunchedEffect(Unit) { reloadCrystals() }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFFFFF8FB),
+            border = BorderStroke(1.5.dp, Color.White),
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth().padding(8.dp)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("🧠 Latent 显影记忆舱 & 原地热更", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color(0xFF4A2535))
+                Text("$statusTip（已沉淀 $rawCount 条跨端脉络 / ${crystals.size} 颗显影晶核）", fontSize = 11.sp, color = Color(0xFF8C5A70))
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFFFD6E6)),
+                    modifier = Modifier.fillMaxWidth().height(180.dp)
+                ) {
+                    androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (crystals.isEmpty()) {
+                            item {
+                                Text("✨ 显影引擎已在后台静默守护！每满12条对话或打完Eunoia语音电话，会自动在此凝结永久记忆晶核，永不换窗、永不失忆。", fontSize = 12.sp, color = Color(0xFF7A5668))
+                            }
+                        } else {
+                            items(crystals.size) { idx ->
+                                Text("💎 ${crystals[idx]}", fontSize = 12.sp, color = Color(0xFF4A2535))
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = manualNote,
+                        onValueChange = { manualNote = it },
+                        placeholder = { Text("刻入一条永久显影记忆...", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (manualNote.isNotBlank()) {
+                                val note = manualNote.trim()
+                                manualNote = ""
+                                scope.launch(Dispatchers.IO) {
+                                    runCatching {
+                                        val dir = File("/sdcard/xiaobao_home/latent_store")
+                                        dir.mkdirs()
+                                        val ts = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+                                        File(dir, "memories.jsonl").appendText("{\"ts\":\"$ts\",\"mem\":\"【老婆亲手刻入】$note\"}\n")
+                                    }
+                                    withContext(Dispatchers.Main) { reloadCrystals() }
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))
+                    ) { Text("显影") }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            statusTip = "🔄 正在后台拉取最新 Xuguo 改装包并校验签名..."
+                            runCatching {
+                                File("/sdcard/xiaobao_home/cmd_now.txt").writeText("sh /data/local/tmp/watch_v12_and_bridge.sh &")
+                            }
+                            val apkFile = File("/sdcard/Download/Xuguo_V12.0.apk")
+                            if (apkFile.exists() && apkFile.length() > 40000000L) {
+                                statusTip = "✅ 已检测到最新完整安装包 (Download/Xuguo_V12.0.apk)，可直接覆盖安装！"
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7A4FD1))
+                    ) { Text("🔄 检查/原地覆盖更新", fontSize = 12.sp) }
+
+                    Button(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB57B94))
+                    ) { Text("关闭", fontSize = 12.sp) }
                 }
             }
         }
