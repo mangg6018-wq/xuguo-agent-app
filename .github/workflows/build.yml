@@ -198,13 +198,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish Xuguo_V12.1.apk to GitHub Release v12.1.0
+      - name: Publish Xuguo_V12.2.apk to GitHub Release v12.2.0
         if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK_F=$(find app/build/outputs/apk/pure -name "*arm64-v8a*.apk" | head -n1)
           [ -z "$APK_F" ] && APK_F=$(find app/build/outputs/apk/pure -name "*.apk" | head -n1)
-          cp "$APK_F" Xuguo_V12.1.apk
-          gh release delete v12.1.0 -y --cleanup-tag || true
-          gh release create v12.1.0 Xuguo_V12.1.apk --title "Xuguo V12.1 Clean UI" --notes "In-place upgrade with clean grouped UI"
+          cp "$APK_F" Xuguo_V12.2.apk
+          gh release delete v12.2.0 -y --cleanup-tag || true
+          gh release create v12.2.0 Xuguo_V12.2.apk --title "Xuguo V12.2 Clean UI" --notes "In-place upgrade with clean grouped UI"
