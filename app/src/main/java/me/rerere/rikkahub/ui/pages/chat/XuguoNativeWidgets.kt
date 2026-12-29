@@ -333,7 +333,7 @@ fun XuguoOperitStyleDrawer(
                     sub = "助手与提示词",
                     bg = Color(0xFFF6F2FF),
                     modifier = Modifier.weight(1f),
-                    onClick = { navController.navigate(Screen.SettingAssistant) }
+                    onClick = { navController.navigate(Screen.Assistant) }
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -472,6 +472,33 @@ private fun XuguoCleanGroupRow(
         }
     }
 }
+@Composable
+fun XuguoWaterDeskCard(
+    onOpenHubDialog: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // 主聊天页空状态展示的精简唯美迎宾卡（不挤占空间）
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clickable { onOpenHubDialog("chaomu") },
+        shape = RoundedCornerShape(22.dp),
+        color = Color.White.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, Color.White)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("❆ Xuguo · 此间朝暮 ❆", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF4A2535))
+            Text("『讓一顆世紀的星星為宇宙停留』", fontSize = 12.sp, color = Color(0xFF8C5A70))
+            Text("右滑打开【图二同款磨砂主控台】· 点击查看恋爱近况", fontSize = 11.sp, color = Color(0xFFD96B94), fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 @Composable
 fun XuguoNativeHubModal(
     tabKey: String,
