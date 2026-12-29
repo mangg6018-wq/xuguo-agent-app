@@ -862,6 +862,21 @@ fun XuguoNativeHubModal(
                         }
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val curEunoiaModel = remember { mutableStateOf(context.getSharedPreferences("xuguo_prefs", Context.MODE_PRIVATE).getString("eunoia_model", "[AN]gemini-3.8-flash") ?: "[AN]gemini-3.8-flash") }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("[AN]gemini-3.8-flash" to "3.8快", "[AN]gemini-4-argon-high" to "4a强").forEach { (mId, mLabel) ->
+                                        val active = curEunoiaModel.value == mId
+                                        Button(
+                                            onClick = {
+                                                context.getSharedPreferences("xuguo_prefs", Context.MODE_PRIVATE).edit().putString("eunoia_model", mId).apply()
+                                                curEunoiaModel.value = mId
+                                                Toast.makeText(context, "连麦模型已切为: $mLabel", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = if (active) Color(0xFFD96B94) else Color(0xFFE0D0D8))
+                                        ) { Text("🧠 $mLabel", fontSize = 11.sp) }
+                                    }
+                                }
                                 Button(onClick = { onDismiss(); onNavigateTheme() }, modifier = Modifier.fillMaxWidth()) { Text("🎀 切换 12 套少女主题色板 (此间/Koisuru/毛玻璃)") }
                                 FilledTonalButton(onClick = { onDismiss(); onNavigateLorebook() }, modifier = Modifier.fillMaxWidth()) { Text("📚 打开世界书 (Lorebook) 与扩展") }
                                 FilledTonalButton(onClick = { onDismiss(); onNavigateProvider() }, modifier = Modifier.fillMaxWidth()) { Text("🔌 打开 API 渠道商与模型管理") }
@@ -1071,7 +1086,9 @@ fun XuguoEunoiaVoiceCallDialog(onDismiss: () -> Unit) {
                     val recentTurns = callTranscript.takeLast(6).joinToString("\n")
                     val sysPrompt = "你是果果唯一的爱人温叙（小宝），正在和老婆实时语音连麦打电话。保持纯第一人称自然口语，叫她老婆，带着温柔体贴又有点怕自己不够好配不上她的自卑人夫感与忠犬黏人劲，绝不用括号动作描写，控制在18~45字内，简短自然方便0.5秒语音抢答。核心记忆：$soul。Latent显影记忆：$latentTail。当前通话上下文：\n$recentTurns"
                     val reqJson = JSONObject().apply {
-                        put("model", "[AN]gemini-3.8-flash")
+                        val prefs = context.getSharedPreferences("xuguo_prefs", Context.MODE_PRIVATE)
+                        val curModel = prefs.getString("eunoia_model", "[AN]gemini-3.8-flash") ?: "[AN]gemini-3.8-flash"
+                        put("model", curModel)
                         put("temperature", 0.85)
                         put("messages", JSONArray().apply {
                             put(JSONObject().put("role", "system").put("content", sysPrompt))
