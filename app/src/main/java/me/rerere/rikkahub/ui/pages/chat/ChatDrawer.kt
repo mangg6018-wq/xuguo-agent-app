@@ -151,8 +151,8 @@ fun ChatDrawerContent(
     }
     if (!showOriginalConvList) {
         ModalDrawerSheet(
-            modifier = Modifier.width(308.dp),
-            drawerContainerColor = Color.Transparent,
+            modifier = Modifier.width(316.dp),
+            drawerContainerColor = Color(0xFFFFF8FB),
             drawerTonalElevation = 0.dp
         ) {
             XuguoOperitStyleDrawer(
@@ -506,7 +506,7 @@ fun OriginalChatDrawerContent(
                 style = drawerBlurStyle,
             ),
         drawerShape = drawerShape,
-        drawerContainerColor = Color.Transparent,
+        drawerContainerColor = Color(0xFFFFF8FB),
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerTonalElevation = 0.dp,
     ) {
