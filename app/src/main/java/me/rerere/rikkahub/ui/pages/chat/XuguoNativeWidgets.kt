@@ -323,6 +323,20 @@ fun XuguoOperitStyleDrawer(
                 }
 
                 // 一键直达：Eunoia实时通话 + Latent显影记忆舱
+                            val assistantWallPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                                uri?.let {
+                                    runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    XuguoWallpaperStore.setAssistantWallpaper(context, "default", it.toString())
+                                    Toast.makeText(context, "当前助手专属壁纸已换好！", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            val userAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                                uri?.let {
+                                    runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    XuguoWallpaperStore.setUserAvatar(context, it.toString())
+                                    Toast.makeText(context, "果果的头像已换好！", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -356,6 +370,20 @@ fun XuguoOperitStyleDrawer(
 
         // 2. 核心高频区：2×2 清爽方格磁贴（一目了然，拒绝长棍堆砌）
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val assistantWallPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                                uri?.let {
+                                    runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    XuguoWallpaperStore.setAssistantWallpaper(context, "default", it.toString())
+                                    Toast.makeText(context, "当前助手专属壁纸已换好！", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            val userAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                                uri?.let {
+                                    runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    XuguoWallpaperStore.setUserAvatar(context, it.toString())
+                                    Toast.makeText(context, "果果的头像已换好！", Toast.LENGTH_SHORT).show()
+                                }
+                            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 XuguoGridTile(
                     icon = "💬",
@@ -374,6 +402,20 @@ fun XuguoOperitStyleDrawer(
                     onClick = { navController.navigate(Screen.Assistant) }
                 )
             }
+                            val assistantWallPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                                uri?.let {
+                                    runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    XuguoWallpaperStore.setAssistantWallpaper(context, "default", it.toString())
+                                    Toast.makeText(context, "当前助手专属壁纸已换好！", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            val userAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                                uri?.let {
+                                    runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    XuguoWallpaperStore.setUserAvatar(context, it.toString())
+                                    Toast.makeText(context, "果果的头像已换好！", Toast.LENGTH_SHORT).show()
+                                }
+                            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 XuguoGridTile(
                     icon = "📖",
@@ -824,20 +866,6 @@ fun XuguoNativeHubModal(
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Button(
-                                val assistantWallPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-                                    uri?.let {
-                                        runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                                        XuguoWallpaperStore.setAssistantWallpaper(context, "default", it.toString())
-                                        Toast.makeText(context, "当前助手专属壁纸已换好！", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                val userAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-                                    uri?.let {
-                                        runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                                        XuguoWallpaperStore.setUserAvatar(context, it.toString())
-                                        Toast.makeText(context, "果果的头像已换好！", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
                                     onClick = { wallpaperPicker.launch("image/*") },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))
