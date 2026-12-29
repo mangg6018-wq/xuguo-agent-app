@@ -399,7 +399,7 @@ fun XuguoOperitStyleDrawer(
                         val subBadge = when (subPhoneOnline) { true -> "在线"; false -> "离线"; null -> "检测中" }
                         XuguoCleanGroupRow("📱", "二号机远程中枢", subBadge) { onOpenHubModal("subphone") }
                         HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("🔄", "检查原地覆盖更新", "V12.2") { showLatent = true }
+                        XuguoCleanGroupRow("🔄", "检查原地覆盖更新", "V12.3") { showLatent = true }
                     }
                 }
             }
@@ -546,7 +546,7 @@ fun XuguoNativeHubModal(
     var migraineGuardSw by remember { mutableStateOf(prefs.getBoolean("migraine_guard_sw", true)) }
 
     var pcAnchorUrl by remember { mutableStateOf(prefs.getString("pc_anchor", "https://ntfy.sh/wx_gg_ask_main_951123") ?: "https://ntfy.sh/wx_gg_ask_main_951123") }
-    var subPhoneIp by remember { mutableStateOf(prefs.getString("sub_ip", "192.168.110.48:5556") ?: "192.168.110.48:5556") }
+    var subPhoneIp by remember { mutableStateOf(prefs.getString("sub_ip", "192.168.110.96:5556") ?: "192.168.110.96:5556") }
     var cmdStatus by remember { mutableStateOf("✨ 开关已持久绑定 · 点击下方按钮立即真实触发") }
 
     val wallpaperAlpha by XuguoWallpaperStore.wallpaperAlphaFlow.collectAsState()
