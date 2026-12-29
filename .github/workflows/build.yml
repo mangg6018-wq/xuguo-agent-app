@@ -198,12 +198,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish Xuguo V12.0 Release APK
+      - name: Publish Xuguo V12.1 Release APK
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v12.0.0
-          name: "Xuguo V12.0 此间×Operit脱胎换骨版"
+          tag_name: v12.1.0
+          name: "Xuguo V12.1 此间×Operit脱胎换骨版"
           files: |
             app/build/outputs/apk/pure/app-universal-pure.apk
           overwrite: true
