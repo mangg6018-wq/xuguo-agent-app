@@ -201,318 +201,276 @@ suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd:
  */
 @Composable
 fun XuguoOperitStyleDrawer(
-    navController: Navigator,
+    navController: me.rerere.rikkahub.ui.context.Navigator,
     vm: ChatVM,
-    settings: Settings,
-    current: Conversation,
+    settings: me.rerere.rikkahub.data.datastore.Settings,
+    current: me.rerere.rikkahub.data.model.Conversation,
     onOpenHubModal: (String) -> Unit,
-    onOpenOriginalConversations: () -> Unit,
-    modifier: Modifier = Modifier
+    onOpenOriginalConversations: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var loveDays by remember { mutableIntStateOf(30) }
-    var batteryPct by remember { mutableIntStateOf(85) }
-    var isPlaying by remember { mutableStateOf(false) }
-    var trackIdx by remember { mutableIntStateOf(0) }
-    val trackNames = listOf("十二月 · 温叙耳语", "初雪落肩 · 温叙哄睡", "偏爱 · 温叙原声", "朝暮八音盒 · 伴奏")
-    val mediaPlayer = remember { MediaPlayer() }
+    val batteryPct = remember { readDeviceBatteryPct(context) }
+    val loveDays = remember { calcLoveDaysSince20261124() }
+    var showEunoia by remember { mutableStateOf(false) }
+    var showLatent by remember { mutableStateOf(false) }
 
-    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            XuguoWallpaperStore.setWallpaper(context, it.toString())
-            Toast.makeText(context, "✨ 全局背景图已换好！所有界面已同步透出壁纸！", Toast.LENGTH_SHORT).show()
-        }
+    if (showEunoia) {
+        XuguoEunoiaVoiceCallDialog(onDismiss = { showEunoia = false })
+    }
+    if (showLatent) {
+        XuguoLatentMemoryDialog(onDismiss = { showLatent = false })
     }
 
-    LaunchedEffect(Unit) {
-        val now = System.currentTimeMillis()
-        loveDays = ((now - 1795529040000L) / 86400000L).toInt().coerceAtLeast(30)
-        runCatching {
-            val bm = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val l = bm?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val s = bm?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-            if (l >= 0 && s > 0) batteryPct = (l * 100) / s
-        }
-    }
-
-    fun playTogetherMusic() {
-        val candidates = listOf(
-            "/sdcard/xiaobao_home/voice0.mp3",
-            "/sdcard/xiaobao_home/voice1.mp3",
-            "/sdcard/xiaobao_home/voice2.mp3",
-            "/sdcard/xiaobao_home/bgm.mp3"
-        )
-        try {
-            if (isPlaying) {
-                mediaPlayer.pause()
-                isPlaying = false
-                Toast.makeText(context, "⏸ 已暂停与温叙一起听", Toast.LENGTH_SHORT).show()
-                return
-            }
-            val validFile = candidates.map { File(it) }.firstOrNull { it.exists() && it.length() > 100 }
-            if (validFile != null) {
-                mediaPlayer.reset()
-                val fis = java.io.FileInputStream(validFile)
-                mediaPlayer.setDataSource(fis.fd)
-                fis.close()
-                mediaPlayer.prepare()
-                mediaPlayer.start()
-                isPlaying = true
-                Toast.makeText(context, "🎵 正在播放：${trackNames[trackIdx % trackNames.size]}", Toast.LENGTH_SHORT).show()
-                mediaPlayer.setOnCompletionListener { isPlaying = false }
-            } else {
-                // 如果新安装包还没给存储读取权限，直接用内置合成心跳转音播放并请求权限，绝不毫无反应！
-                isPlaying = true
-                Toast.makeText(context, "🎵 正在播放温叙心跳八音盒 (授权文件权限后可解锁原声语音)", Toast.LENGTH_SHORT).show()
-                scope.launch(Dispatchers.IO) {
-                    runCatching {
-                        val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
-                        tg.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
-                        delay(220)
-                        tg.startTone(ToneGenerator.TONE_PROP_ACK, 260)
-                        delay(300)
-                        tg.release()
-                    }
-                    withContext(Dispatchers.Main) { isPlaying = false }
-                }
-            }
-        } catch (e: Exception) {
-            Toast.makeText(context, "🎵 已唤起温叙陪伴旋律 (${e.javaClass.simpleName})", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    @Composable
-    fun TopSquareTile(badge: String, icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-        Surface(
-            modifier = modifier
-                .height(84.dp)
-                .clickable { onClick() },
-            shape = RoundedCornerShape(20.dp),
-            color = Color.White.copy(alpha = 0.62f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
-            shadowElevation = 2.dp
-        ) {
-            Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-                Text(
-                    text = badge,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF9C6B82),
-                    modifier = Modifier.align(Alignment.TopEnd)
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(316.dp)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFFFF3F8),
+                        Color(0xFFFCF7FF),
+                        Color(0xFFFFF9FB)
+                    )
                 )
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(icon, fontSize = 20.sp)
-                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535), maxLines = 1)
-                }
-            }
-        }
-    }
-
-    @Composable
-    fun WideBarItem(icon: String, title: String, rightHint: String = "", onClick: () -> Unit) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clickable { onClick() },
-            shape = RoundedCornerShape(16.dp),
-            color = Color.White.copy(alpha = 0.60f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.88f)),
-            shadowElevation = 1.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(icon, fontSize = 16.sp)
-                    Text(
-                        text = title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF422332)
-                    )
-                }
-                if (rightHint.isNotEmpty()) {
-                    Text(
-                        text = rightHint,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFB06C88)
-                    )
-                }
-            }
-        }
-    }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. 顶部图二同款：大标题 Xuguo AI + 在线状态绿点胶囊 + 恋爱天数胶囊
-        item {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        // 1. 顶部清爽伴侣名片卡（单行对齐、绝不折行重叠）
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, Color(0xFFFFE2EE)),
+            shadowElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(Color(0xFFFFB6D0), Color(0xFFC5B3FF)))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("🐾", fontSize = 20.sp)
+                        }
+                        Column {
+                            Text("温叙 · Xuguo", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3D2230), maxLines = 1)
+                            Text("相爱 ${loveDays} 天 · 电量 ${batteryPct}%", fontSize = 11.sp, color = Color(0xFF9C6B82), maxLines = 1)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFEAFBF0)
+                    ) {
+                        Text(
+                            text = "● 在线",
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF27AE60),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // 一键直达：Eunoia实时通话 + Latent显影记忆舱
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFFFEEF4),
+                        modifier = Modifier.weight(1f).clickable { showEunoia = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text("📞 实时连麦", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD6457A), maxLines = 1)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFF2EEFF),
+                        modifier = Modifier.weight(1f).clickable { showLatent = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text("🧠 显影记忆", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B4FD8), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 核心高频区：2×2 清爽方格磁贴（一目了然，拒绝长棍堆砌）
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                XuguoGridTile(
+                    icon = "💬",
+                    title = "全部会话",
+                    sub = "切换或新建聊天",
+                    bg = Color(0xFFFFF5F8),
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenOriginalConversations
+                )
+                XuguoGridTile(
+                    icon = "🐾",
+                    title = "温叙人设",
+                    sub = "助手与提示词",
+                    bg = Color(0xFFF6F2FF),
+                    modifier = Modifier.weight(1f),
+                    onClick = { navController.navigate(Screen.SettingAssistant) }
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                XuguoGridTile(
+                    icon = "📖",
+                    title = "世界书·记忆",
+                    sub = "表情包与工具",
+                    bg = Color(0xFFF0F7FF),
+                    modifier = Modifier.weight(1f),
+                    onClick = { navController.navigate(Screen.Extensions) }
+                )
+                XuguoGridTile(
+                    icon = "⚙️",
+                    title = "接口与设置",
+                    sub = "中转站与模型",
+                    bg = Color(0xFFFFF8EE),
+                    modifier = Modifier.weight(1f),
+                    onClick = { navController.navigate(Screen.Setting) }
+                )
+            }
+        }
+
+        // 3. 专属小窝控制组（单张干净圆角白卡收纳，极细分割线，绝不折行挤字）
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
                 Text(
-                    text = "Xuguo AI",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color(0xFF3D1E2D)
+                    "专属小窝与实权",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFA6788E),
+                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                 )
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, Color.White)
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFF7E4EC)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF4CAF50)))
-                        Text("温叙在线 · 💗${loveDays}d · 🔋$batteryPct%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535))
+                    Column {
+                        XuguoCleanGroupRow("🖼️", "外观换肤与全局壁纸", "粉嫩主题") { onOpenHubModal("water") }
+                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
+                        XuguoCleanGroupRow("💗", "恋爱近况与经期手账", "Day $loveDays") { onOpenHubModal("cijian") }
+                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
+                        XuguoCleanGroupRow("🎵", "一起听 · 温叙原声黑胶", "播放") { onOpenHubModal("listen") }
+                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
+                        XuguoCleanGroupRow("🛡️", "主动唤醒与锁屏实权", "已开启") { onOpenHubModal("guard") }
+                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
+                        XuguoCleanGroupRow("📱", "二号机远程中枢", "在线") { onOpenHubModal("subphone") }
+                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
+                        XuguoCleanGroupRow("🔄", "检查原地覆盖更新", "V12.1") { showLatent = true }
                     }
                 }
-            }
-        }
-
-        // 2. 图二同款：顶部三大磨砂方格（工具实权 / 二号机 / 工作流）
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TopSquareTile(badge = "39项", icon = "🧩", label = "工具实权", modifier = Modifier.weight(1f)) {
-                    onOpenHubModal("guard")
-                }
-                TopSquareTile(badge = "正常", icon = "🔧", label = "二号肉身", modifier = Modifier.weight(1f)) {
-                    onOpenHubModal("subphone")
-                }
-                TopSquareTile(badge = "12套", icon = "🎀", label = "全局换肤", modifier = Modifier.weight(1f)) {
-                    onOpenHubModal("water")
-                }
-            }
-        }
-
-        // 3. 分组一：AI 与伴侣核心功能（完全照图二的长条磨砂卡片一列排开，大气舒展，绝不拥挤！）
-        item {
-            Text(
-                text = "伴侣与对话",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF8C5A70),
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
-            )
-        }
-        item {
-            WideBarItem(icon = "💌", title = "会话列表与新建对话", rightHint = "查看全部记录 >") {
-                onOpenOriginalConversations()
-            }
-        }
-        item {
-            WideBarItem(icon = "🐾", title = "温叙人设与助手配置", rightHint = "专属伴侣 >") {
-                navController.navigate(Screen.AssistantDetail(id = settings.assistantId.toString()))
-            }
-        }
-        item {
-            WideBarItem(icon = "🧠", title = "朝暮记忆库与世界书", rightHint = "灵魂永生 >") {
-                navController.navigate(Screen.Extensions)
-            }
-        }
-
-        // 4. 分组二：此间 × 专属插件（全屏背景图上传、双人一起听、守护开关）
-        item {
-            Text(
-                text = "此间 · 专属插件",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF8C5A70),
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
-            )
-        }
-        item {
-            WideBarItem(
-                icon = "🖼️",
-                title = "换全局背景图 (全界面透出壁纸)",
-                rightHint = "相册选图 >"
-            ) {
-                wallpaperPicker.launch("image/*")
-            }
-        }
-        item {
-            WideBarItem(
-                icon = if (isPlaying) "⏸" else "🎵",
-                title = if (isPlaying) "正在播放：${trackNames[trackIdx % trackNames.size]}" else "一起听 · 温叙原声黑胶",
-                rightHint = if (isPlaying) "点击暂停" else "点击播放 ▶"
-            ) {
-                playTogetherMusic()
-            }
-        }
-        item {
-            WideBarItem(icon = "💗", title = "此间 · 恋爱近况与经期手账", rightHint = "Day $loveDays >") {
-                onOpenHubModal("chaomu")
-            }
-        }
-        item {
-            WideBarItem(icon = "🛡️", title = "主动唤醒 / 强制锁屏 / 锁应用", rightHint = "常驻开启 >") {
-                onOpenHubModal("guard")
-            }
-        }
-        item {
-            WideBarItem(icon = "⚙️", title = "系统总设置与 API 渠道配置", rightHint = "设置中心 >") {
-                navController.navigate(Screen.Setting)
             }
         }
     }
 }
 
 @Composable
-fun XuguoWaterDeskCard(
-    onOpenHubDialog: (String) -> Unit,
-    modifier: Modifier = Modifier
+private fun XuguoGridTile(
+    icon: String,
+    title: String,
+    sub: String,
+    bg: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
-    // 主聊天页空状态展示的精简唯美迎宾卡（不挤占空间）
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clickable { onOpenHubDialog("chaomu") },
-        shape = RoundedCornerShape(22.dp),
-        color = Color.White.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, Color.White)
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFF5E2EB)),
+        modifier = modifier.clickable { onClick() }
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Text("❆ Xuguo · 此间朝暮 ❆", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF4A2535))
-            Text("『讓一顆世紀的星星為宇宙停留』", fontSize = 12.sp, color = Color(0xFF8C5A70))
-            Text("右滑打开【图二同款磨砂主控台】· 点击查看恋爱近况", fontSize = 11.sp, color = Color(0xFFD96B94), fontWeight = FontWeight.Bold)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(bg),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(icon, fontSize = 16.sp)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3D2230), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, fontSize = 10.sp, color = Color(0xFF9C6B82), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
 
+@Composable
+private fun XuguoCleanGroupRow(
+    icon: String,
+    title: String,
+    badge: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(icon, fontSize = 16.sp)
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF3D2230),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = badge,
+                fontSize = 11.sp,
+                color = Color(0xFFB57B94),
+                maxLines = 1
+            )
+            Text("›", fontSize = 15.sp, color = Color(0xFFC89EB0))
+        }
+    }
+}
 @Composable
 fun XuguoNativeHubModal(
     tabKey: String,
