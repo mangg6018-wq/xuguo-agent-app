@@ -206,11 +206,12 @@ fun XuguoOperitStyleDrawer(
     settings: me.rerere.rikkahub.data.datastore.Settings,
     current: me.rerere.rikkahub.data.model.Conversation,
     onOpenHubModal: (String) -> Unit,
-    onOpenOriginalConversations: () -> Unit
+    onOpenOriginalConversations: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val batteryPct = remember { readDeviceBatteryPct(context) }
-    val loveDays = remember { calcLoveDaysSince20261124() }
+    val batteryPct = remember { runCatching { val bm = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); val l = bm?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1; val s = bm?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1; if (l >= 0 && s > 0) (l * 100) / s else 88 }.getOrDefault(88) }
+    val loveDays = remember { ((System.currentTimeMillis() - 1795529040000L) / 86400000L).toInt().coerceAtLeast(35) }
     var showEunoia by remember { mutableStateOf(false) }
     var showLatent by remember { mutableStateOf(false) }
 
