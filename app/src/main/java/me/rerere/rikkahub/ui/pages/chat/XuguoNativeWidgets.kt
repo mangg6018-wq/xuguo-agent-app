@@ -333,7 +333,7 @@ fun XuguoOperitStyleDrawer(
                     sub = "助手与提示词",
                     bg = Color(0xFFF6F2FF),
                     modifier = Modifier.weight(1f),
-                    onClick = { navController.navigate(Screen.Assistant) }
+                    onClick = { navController.navigate(Screen.AssistantDetail(id = settings.assistantId.toString())) }
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
