@@ -214,6 +214,18 @@ fun XuguoOperitStyleDrawer(
     val loveDays = remember { ((System.currentTimeMillis() - 1795529040000L) / 86400000L).toInt().coerceAtLeast(35) }
     var showEunoia by remember { mutableStateOf(false) }
     var showLatent by remember { mutableStateOf(false) }
+    var subPhoneOnline by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        subPhoneOnline = withContext(Dispatchers.IO) {
+            runCatching {
+                val ip = runCatching { File("/sdcard/xiaobao_home/sub_phone_ip.txt").takeIf { it.exists() }?.readText()?.trim() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "192.168.110.96"
+                val s = java.net.Socket()
+                s.connect(java.net.InetSocketAddress(ip, 5556), 1200)
+                s.close()
+                true
+            }.getOrDefault(false)
+        }
+    }
 
     if (showEunoia) {
         XuguoEunoiaVoiceCallDialog(onDismiss = { showEunoia = false })
@@ -329,11 +341,11 @@ fun XuguoOperitStyleDrawer(
                 )
                 XuguoGridTile(
                     icon = "🐾",
-                    title = "温叙人设",
-                    sub = "助手与提示词",
+                    title = "助手与人设",
+                    sub = "切换·新建·配置",
                     bg = Color(0xFFF6F2FF),
                     modifier = Modifier.weight(1f),
-                    onClick = { navController.navigate(Screen.AssistantDetail(id = settings.assistantId.toString())) }
+                    onClick = { navController.navigate(Screen.Assistant) }
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,9 +396,10 @@ fun XuguoOperitStyleDrawer(
                         HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
                         XuguoCleanGroupRow("🛡️", "主动唤醒与锁屏实权", "已开启") { onOpenHubModal("guard") }
                         HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("📱", "二号机远程中枢", "在线") { onOpenHubModal("subphone") }
+                        val subBadge = when (subPhoneOnline) { true -> "在线"; false -> "离线"; null -> "检测中" }
+                        XuguoCleanGroupRow("📱", "二号机远程中枢", subBadge) { onOpenHubModal("subphone") }
                         HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("🔄", "检查原地覆盖更新", "V12.1") { showLatent = true }
+                        XuguoCleanGroupRow("🔄", "检查原地覆盖更新", "V12.2") { showLatent = true }
                     }
                 }
             }
