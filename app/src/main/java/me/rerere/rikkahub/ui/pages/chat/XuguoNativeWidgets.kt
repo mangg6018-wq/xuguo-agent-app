@@ -425,7 +425,12 @@ fun XuguoOperitStyleDrawer(
                         val subBadge = when (subPhoneOnline) { true -> "在线"; false -> "离线"; null -> "检测中" }
                         XuguoCleanGroupRow("📱", "二号机远程中枢", subBadge) { onOpenHubModal("subphone") }
                         HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("🔄", "检查原地覆盖更新", "V12.3") { showLatent = true }
+                        XuguoCleanGroupRow("🔄", "一键原地覆盖更新", "V13.0") {
+                            Toast.makeText(context, "正在后台拉取最新 V13.0 安装包并静默覆盖...", Toast.LENGTH_LONG).show()
+                            kotlinx.coroutines.MainScope().launch(Dispatchers.IO) {
+                                executeXuguoRealAction(context, "update", "sh /sdcard/xiaobao_home/self_update.sh")
+                            }
+                        }
                     }
                 }
             }
