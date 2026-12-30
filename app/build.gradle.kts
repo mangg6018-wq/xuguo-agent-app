@@ -29,8 +29,8 @@ android {
         applicationId = "excp.rikkahub"
         minSdk = 26
         targetSdk = 37
-        versionCode = 222
-        versionName = "12.7.0-Xuguo"
+        versionCode = 223
+        versionName = "13.0.0-Xuguo"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
