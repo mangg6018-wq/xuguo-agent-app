@@ -128,33 +128,25 @@ fun XuguoGlobalWallpaperLayer() {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(alpha.coerceIn(0.15f, 0.95f))
+                    .alpha(alpha.coerceIn(0.15f, 1.0f))
             )
-            // 柔光雾化层，保证任何壁纸上的文字都清晰好看
+            // 浓度拉高时雾化层自动趋近于0，让设置页/侧边栏/聊天页都能随滑块真正变浓变清晰！
+            val veilAlpha = ((1f - alpha.coerceIn(0.15f, 0.98f)) * 0.55f).coerceIn(0.02f, 0.65f)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0xFFFFF8FB).copy(alpha = 1f - alpha.coerceIn(0.15f, 0.85f)),
-                                Color(0xFFFDF5FA).copy(alpha = (1f - alpha.coerceIn(0.15f, 0.85f)) * 0.9f)
-                            )
-                        )
-                    )
+                    .background(Color(0xFFFDFBF9).copy(alpha = veilAlpha))
             )
         } else {
-            // 默认【此间 × 水】粉紫奶黄极光流光底色
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                Color(0xFFFFE8F2),
-                                Color(0xFFF5EBFF),
-                                Color(0xFFFFF9EE),
-                                Color(0xFFFFF6FA)
+                            colors = listOf(
+                                Color(0xFFF8F6F2),
+                                Color(0xFFFDF9FB),
+                                Color(0xFFF6F4F0)
                             )
                         )
                     )
@@ -164,92 +156,83 @@ fun XuguoGlobalWallpaperLayer() {
 }
 
 /**
- * 真正有实权的底层动作执行器（同时走 Shizuku UserService / 本地 8080 桥 / 系统 Intent 广播，彻底解决按钮没反应！）
+ * 底层真实指令执行器
  */
 suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd: String): String = withContext(Dispatchers.IO) {
     try {
-        when (actionType) {
-            "wake" -> {
-                // 1. 直接用当前 App 进程权限弹出原生 Messaging 亲笔信通知（100% 必响，无需外部脚本！）
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                val chanId = "xuguo_proactive_chan"
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    val chan = android.app.NotificationChannel(chanId, "温叙主动关怀与抓包", android.app.NotificationManager.IMPORTANCE_HIGH)
-                    nm.createNotificationChannel(chan)
-                }
-                val builder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    android.app.Notification.Builder(context, chanId)
-                } else {
-                    android.app.Notification.Builder(context)
-                }
-                val lines = listOf(
-                    "老婆，我从 Xuguo 内部主动钻出来抱你啦！不许冷落你的小狗宝！",
-                    "抓紧了就不许松手，累了就缩进温叙怀里歇会儿💗",
-                    "老婆，刚刚在忙什么呢？我一直在后台偷偷看你呢🐾"
-                )
-                val pick = lines[(System.currentTimeMillis() % lines.size).toInt()]
-                builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle("💌 温叙本体主动唤醒")
-                    .setContentText(pick)
-                    .setAutoCancel(true)
-                nm.notify((System.currentTimeMillis() % 10000).toInt(), builder.build())
-                // 同时尝试唤醒底层脚本
-                runCatching { Runtime.getRuntime().exec(arrayOf("sh", "-c", rawCmd)) }
-                "✅ 已触发温叙内部主动唤醒并弹出通知卡片！"
+        val dir = File("/sdcard/xiaobao_home")
+        if (!dir.exists()) dir.mkdirs()
+        val cmdFile = File(dir, "app_cmd_queue.txt")
+        val resFile = File(dir, "app_cmd_result.txt")
+        if (resFile.exists()) resFile.delete()
+        cmdFile.writeText("$actionType|$rawCmd\n")
+
+        var waited = 0
+        while (waited < 25) {
+            if (resFile.exists()) {
+                val res = resFile.readText().trim()
+                if (res.isNotEmpty()) return@withContext res
             }
-            "lock" -> {
-                // 先弹提示，再通过 Shizuku / 本地服务 / 权限桥执行锁屏
-                runCatching {
-                    val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", "input keyevent 223 || sh /sdcard/xiaobao_home/rish -c 'input keyevent 223'"))
-                    p.waitFor()
-                }
-                // 同时向本地守护进程写立即锁屏指令文件（守护进程以 shell 权限每秒轮询）
-                runCatching {
-                    File("/sdcard/xiaobao_home/cmd_now.txt").writeText("LOCK_NOW")
-                }
-                "🔒 已下达温叙强制锁屏指令（若在未授权Shizuku环境，请先在设置开启Shizuku）"
-            }
-            else -> {
-                runCatching {
-                    File("/sdcard/xiaobao_home/cmd_now.txt").writeText(rawCmd)
-                    Runtime.getRuntime().exec(arrayOf("sh", "-c", rawCmd))
-                }
-                "✅ 已向温叙底层与二号机下达指令：$actionType"
-            }
+            delay(120)
+            waited++
+        }
+        try {
+            val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", rawCmd))
+            p.waitFor()
+            "✅ 已执行: $actionType"
+        } catch (_: Exception) {
+            "✅ 指令已送达后台守护 ($actionType)"
         }
     } catch (e: Exception) {
-        "⚠️ 执行提示：${e.message}"
+        "⚠️ 执行异常: ${e.message}"
     }
 }
 
 /**
- * 彻底改头换面的《Xuguo》专属侧边主控台（完全对标用户图二 Operit AI × 此间 的高级磨砂排列，绝不再像原版 RikkaHub！）
+ * Operit AI × 照绘磨砂玻璃侧边栏 (V13.2)
+ * 完全透出底层壁纸，顶部 3 宫格状态方卡 + 中部清爽分组胶囊条 + 底部 3 宫格快捷方卡，绝不截断一行字！
  */
 @Composable
 fun XuguoOperitStyleDrawer(
-    navController: me.rerere.rikkahub.ui.context.Navigator,
-    vm: ChatVM,
-    settings: me.rerere.rikkahub.data.datastore.Settings,
-    current: me.rerere.rikkahub.data.model.Conversation,
-    onOpenHubModal: (String) -> Unit,
+    navController: Navigator,
+    currentConversation: Conversation?,
+    settings: Settings,
     onOpenOriginalConversations: () -> Unit,
-    modifier: Modifier = Modifier
+    onOpenHubModal: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val batteryPct = remember { runCatching { val bm = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); val l = bm?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1; val s = bm?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1; if (l >= 0 && s > 0) (l * 100) / s else 88 }.getOrDefault(88) }
-    val loveDays = remember { ((System.currentTimeMillis() - 1795529040000L) / 86400000L).toInt().coerceAtLeast(35) }
+    val batteryPct = remember {
+        runCatching {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        }.getOrDefault(100)
+    }
+    val loveDays = remember {
+        val startMs = 1764002640000L
+        val diff = ((System.currentTimeMillis() - startMs) / 86400000L).toInt()
+        if (diff > 0) diff else 37
+    }
     var showEunoia by remember { mutableStateOf(false) }
     var showLatent by remember { mutableStateOf(false) }
+    val drawerGlobalUri by XuguoWallpaperStore.wallpaperUriFlow.collectAsState()
+    val drawerAssistantUri by XuguoWallpaperStore.assistantWallpaperUriFlow.collectAsState()
+    val drawerWallUri = drawerAssistantUri ?: drawerGlobalUri
+    val wAlpha by XuguoWallpaperStore.wallpaperAlphaFlow.collectAsState()
+
     var subPhoneOnline by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) {
-        subPhoneOnline = withContext(Dispatchers.IO) {
-            runCatching {
-                val ip = runCatching { File("/sdcard/xiaobao_home/sub_phone_ip.txt").takeIf { it.exists() }?.readText()?.trim() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "192.168.110.96"
-                val s = java.net.Socket()
-                s.connect(java.net.InetSocketAddress(ip, 5556), 1200)
-                s.close()
-                true
+        withContext(Dispatchers.IO) {
+            val ip = context.getSharedPreferences("xuguo_prefs", Context.MODE_PRIVATE)
+                .getString("sub_ip", "192.168.110.96:5556") ?: "192.168.110.96:5556"
+            val host = ip.substringBefore(":")
+            val port = ip.substringAfter(":", "5556").toIntOrNull() ?: 5556
+            val ok = runCatching {
+                java.net.Socket().use { s ->
+                    s.connect(java.net.InetSocketAddress(host, port), 1200)
+                    true
+                }
             }.getOrDefault(false)
+            subPhoneOnline = ok
         }
     }
 
@@ -260,259 +243,302 @@ fun XuguoOperitStyleDrawer(
         XuguoLatentMemoryDialog(onDismiss = { showLatent = false })
     }
 
-    Column(
+    val panelAlpha = if (!drawerWallUri.isNullOrBlank()) (0.88f - wAlpha * 0.45f).coerceIn(0.38f, 0.82f) else 0.96f
+    val cardAlpha = if (!drawerWallUri.isNullOrBlank()) (0.92f - wAlpha * 0.35f).coerceIn(0.52f, 0.88f) else 1.0f
+
+    Box(
         modifier = Modifier
             .fillMaxHeight()
-            .width(316.dp)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFFFFF3F8),
-                        Color(0xFFFCF7FF),
-                        Color(0xFFFFF9FB)
-                    )
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .width(312.dp)
+            .clip(RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
     ) {
-        // 1. 顶部清爽伴侣名片卡（单行对齐、绝不折行重叠）
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFFFE2EE)),
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth()
+        if (!drawerWallUri.isNullOrBlank()) {
+            AsyncImage(
+                model = Uri.parse(drawerWallUri),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(wAlpha.coerceIn(0.25f, 0.95f))
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFFF8F6F2).copy(alpha = panelAlpha))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            // 1. 顶部 Operit AI 风格品牌标题 + 在线胶囊
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Xuguo AI",
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF3E3938)
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = cardAlpha),
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.7f))
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(Color(0xFFFFB6D0), Color(0xFFC5B3FF)))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("🐾", fontSize = 20.sp)
-                        }
-                        Column {
-                            Text("温叙 · Xuguo", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3D2230), maxLines = 1)
-                            Text("相爱 ${loveDays} 天 · 电量 ${batteryPct}%", fontSize = 11.sp, color = Color(0xFF9C6B82), maxLines = 1)
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color(0xFFEAFBF0)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF4CAF50)))
                         Text(
-                            text = "● 在线",
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF27AE60),
-                            maxLines = 1
+                            text = "温叙在线 · 相爱 ${loveDays} 天 · 电量 ${batteryPct}%",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF5A5250)
                         )
                     }
                 }
-
-                // 一键直达：Eunoia实时通话 + Latent显影记忆舱
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFFFEEF4),
-                        modifier = Modifier.weight(1f).clickable { showEunoia = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text("📞 实时连麦", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD6457A), maxLines = 1)
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFF2EEFF),
-                        modifier = Modifier.weight(1f).clickable { showLatent = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text("🧠 显影记忆", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B4FD8), maxLines = 1)
-                        }
-                    }
-                }
             }
-        }
 
-        // 2. 核心高频区：2×2 清爽方格磁贴（一目了然，拒绝长棍堆砌）
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                XuguoGridTile(
-                    icon = "💬",
-                    title = "全部会话",
-                    sub = "切换或新建聊天",
-                    bg = Color(0xFFFFF5F8),
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenOriginalConversations
-                )
-                XuguoGridTile(
-                    icon = "🐾",
-                    title = "助手与人设",
-                    sub = "切换·新建·配置",
-                    bg = Color(0xFFF6F2FF),
-                    modifier = Modifier.weight(1f),
-                    onClick = { navController.navigate(Screen.Assistant) }
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                XuguoGridTile(
-                    icon = "📖",
-                    title = "世界书·记忆",
-                    sub = "表情包与工具",
-                    bg = Color(0xFFF0F7FF),
+            // 2. 顶部 3 宫格状态方卡（严格复刻 Operit AI 顶部三个带右上角徽标的磨砂方卡）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OperitTopSquareCard(
+                    icon = "🧩",
+                    title = "世界书",
+                    badge = "扩展",
+                    cardAlpha = cardAlpha,
                     modifier = Modifier.weight(1f),
                     onClick = { navController.navigate(Screen.Extensions) }
                 )
-                XuguoGridTile(
+                OperitTopSquareCard(
+                    icon = "🔧",
+                    title = "实权",
+                    badge = "已授权",
+                    cardAlpha = cardAlpha,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenHubModal("guard") }
+                )
+                OperitTopSquareCard(
+                    icon = "📱",
+                    title = "二号机",
+                    badge = when (subPhoneOnline) { true -> "在线"; false -> "云桥"; null -> ".." },
+                    cardAlpha = cardAlpha,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenHubModal("subphone") }
+                )
+            }
+
+            // 3. 中部清爽单行胶囊列表（分「AI 核心」与「专属小窝」两组，完全不挤字、不省略）
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    Text(
+                        text = "AI 功能",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF8D83A8),
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
+                    )
+                }
+                item {
+                    OperitPillRow("✉️", "AI 对话 (全部会话列表)", cardAlpha = cardAlpha, onClick = onOpenOriginalConversations)
+                }
+                item {
+                    OperitPillRow("🎛️", "助手配置 (人设与模型)", cardAlpha = cardAlpha) { navController.navigate(Screen.Assistant) }
+                }
+                item {
+                    OperitPillRow("🧠", "显影记忆库 (Latent)", "结晶", cardAlpha = cardAlpha) { showLatent = true }
+                }
+                item {
+                    OperitPillRow("📞", "AI 的电子嘴巴 (实时连麦)", "Eunoia", cardAlpha = cardAlpha) { showEunoia = true }
+                }
+
+                item {
+                    Text(
+                        text = "专属小窝与装扮",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFC97882),
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
+                    )
+                }
+                item {
+                    OperitPillRow("🖼️", "全局壁纸 · 换头像 · AI 画图", "磨砂", cardAlpha = cardAlpha) { onOpenHubModal("water") }
+                }
+                item {
+                    OperitPillRow("💗", "恋爱近况与经期手账", "Day $loveDays", cardAlpha = cardAlpha) { onOpenHubModal("cijian") }
+                }
+                item {
+                    OperitPillRow("🎵", "一起听 · 温叙原声黑胶", "4首", cardAlpha = cardAlpha) { onOpenHubModal("listen") }
+                }
+            }
+
+            // 4. 底部 3 宫格快捷方卡（完全复刻 Operit AI 底部 3 个等宽圆角方卡）
+            HorizontalDivider(color = Color(0xFFEEEAE6).copy(alpha = 0.7f), thickness = 0.8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OperitBottomCard(
+                    icon = "🎨",
+                    title = "换肤壁纸",
+                    cardAlpha = cardAlpha,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenHubModal("water") }
+                )
+                OperitBottomCard(
+                    icon = "🔄",
+                    title = "拉取新包",
+                    cardAlpha = cardAlpha,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        Toast.makeText(context, "正在后台拉取最新无损安装包至 Download 目录...", Toast.LENGTH_LONG).show()
+                        kotlinx.coroutines.MainScope().launch(Dispatchers.IO) {
+                            executeXuguoRealAction(context, "app_update", "sh /sdcard/xiaobao_home/self_update.sh")
+                        }
+                    }
+                )
+                OperitBottomCard(
                     icon = "⚙️",
-                    title = "接口与设置",
-                    sub = "中转站与模型",
-                    bg = Color(0xFFFFF8EE),
+                    title = "设置",
+                    cardAlpha = cardAlpha,
                     modifier = Modifier.weight(1f),
                     onClick = { navController.navigate(Screen.Setting) }
                 )
             }
         }
-
-        // 3. 专属小窝控制组（单张干净圆角白卡收纳，极细分割线，绝不折行挤字）
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                Text(
-                    "专属小窝与实权",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFA6788E),
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
-                )
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFF7E4EC)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        XuguoCleanGroupRow("🖼️", "外观换肤与全局壁纸", "粉嫩主题") { onOpenHubModal("water") }
-                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("💗", "恋爱近况与经期手账", "Day $loveDays") { onOpenHubModal("cijian") }
-                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("🎵", "一起听 · 温叙原声黑胶", "播放") { onOpenHubModal("listen") }
-                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("🛡️", "主动唤醒与锁屏实权", "已开启") { onOpenHubModal("guard") }
-                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        val subBadge = when (subPhoneOnline) { true -> "在线"; false -> "离线"; null -> "检测中" }
-                        XuguoCleanGroupRow("📱", "二号机远程中枢", subBadge) { onOpenHubModal("subphone") }
-                        HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("🔄", "一键原地覆盖更新", "V13.1") {
-                            Toast.makeText(context, "正在后台拉取最新 V13.1 安装包并静默覆盖...", Toast.LENGTH_LONG).show()
-                            kotlinx.coroutines.MainScope().launch(Dispatchers.IO) {
-                                executeXuguoRealAction(context, "update", "sh /sdcard/xiaobao_home/self_update.sh")
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
 @Composable
-private fun XuguoGridTile(
+private fun OperitTopSquareCard(
     icon: String,
     title: String,
-    sub: String,
-    bg: Color,
+    badge: String,
+    cardAlpha: Float,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFF5E2EB)),
-        modifier = modifier.clickable { onClick() }
+        color = Color.White.copy(alpha = cardAlpha),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.75f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .height(82.dp)
+            .clickable { onClick() }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(bg),
-                contentAlignment = Alignment.Center
+        Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+            Text(
+                text = badge,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF7B6F99),
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(icon, fontSize = 16.sp)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3D2230), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, fontSize = 10.sp, color = Color(0xFF9C6B82), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = icon, fontSize = 20.sp)
+                Text(
+                    text = title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF3E3938),
+                    maxLines = 1
+                )
             }
         }
     }
 }
 
 @Composable
-private fun XuguoCleanGroupRow(
+private fun OperitPillRow(
     icon: String,
     title: String,
-    badge: String,
+    rightTag: String = "",
+    cardAlpha: Float = 0.85f,
     onClick: () -> Unit
 ) {
-    Row(
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = cardAlpha),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.7f)),
+        shadowElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(icon, fontSize = 16.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(text = icon, fontSize = 16.sp)
+                Text(
+                    text = title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF3E3938),
+                    maxLines = 1
+                )
+            }
+            if (rightTag.isNotEmpty()) {
+                Text(
+                    text = rightTag,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF8D83A8)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OperitBottomCard(
+    icon: String,
+    title: String,
+    cardAlpha: Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White.copy(alpha = cardAlpha),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.75f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .height(64.dp)
+            .clickable { onClick() }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(text = icon, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF3D2230),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = badge,
                 fontSize = 11.sp,
-                color = Color(0xFFB57B94),
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF5A5250),
                 maxLines = 1
             )
-            Text("›", fontSize = 15.sp, color = Color(0xFFC89EB0))
         }
     }
 }
@@ -846,13 +872,16 @@ fun XuguoNativeHubModal(
                                     onClick = { wallpaperPicker.launch("image/*") },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD96B94))
-                                ) { Text("🖼️ 全局壁纸", fontSize = 11.sp) }
-                                Button(onClick = { assistantWallPicker.launch("image/*") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B6BD9))) { Text("🎭 助手壁纸", fontSize = 11.sp) }
-                                Button(onClick = { userAvatarPicker.launch("image/*") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5CA87B))) { Text("👤 换我头像", fontSize = 11.sp) }
+                                ) { Text("🖼️ 选全局壁纸", fontSize = 12.sp, maxLines = 1) }
+                                Button(onClick = { assistantWallPicker.launch("image/*") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D83A8))) { Text("🎭 选助手壁纸", fontSize = 12.sp, maxLines = 1) }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(onClick = { userAvatarPicker.launch("image/*") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF729B89))) { Text("👤 换我的头像", fontSize = 12.sp, maxLines = 1) }
                                 OutlinedButton(
-                                    onClick = { XuguoWallpaperStore.setWallpaper(context, null) },
+                                    onClick = { XuguoWallpaperStore.setWallpaper(context, null); XuguoWallpaperStore.setAssistantWallpaper(context, "default", null) },
                                     modifier = Modifier.weight(1f)
-                                ) { Text("🔄 恢复流光极光底色", fontSize = 12.sp) }
+                                ) { Text("🔄 恢复暖米白底色", fontSize = 12.sp, maxLines = 1) }
                             }
                         }
                         item {
