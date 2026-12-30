@@ -278,13 +278,47 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     )
                 }
             ) {
+                ChatPageContent(
+                    onStartVoiceMode = startVoiceMode,
+                    inputState = inputState,
+                    loadingJob = loadingJob,
+                    processingStatus = mergedStatus,
+                    setting = setting,
+                    conversation = conversation,
+                    drawerState = drawerState,
+                    navController = navController,
+                    vm = vm,
+                    chatListState = chatListState,
+                    hazeState = hazeState,
+                    enableWebSearch = enableWebSearch,
+                    currentChatModel = currentChatModel,
+                    bigScreen = true,
+                    errors = errors,
+                    onDismissError = { vm.dismissError(it) },
+                    onClearAllErrors = { vm.clearAllErrors() },
+                )
+            }
+        }
+
+        else -> {
             val drawerOpenFraction by animateFloatAsState(
                 targetValue = if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) 1f else 0f,
                 animationSpec = tween(durationMillis = 280),
                 label = "operit3d"
             )
             ModalNavigationDrawer(
-                scrimColor = Color.Black.copy(alpha = 0.18f),
+                scrimColor = Color.Black.copy(alpha = 0.16f),
+                drawerState = drawerState,
+                drawerContent = {
+                    ChatDrawerContent(
+                        navController = navController,
+                        current = conversation,
+                        vm = vm,
+                        settings = setting,
+                        hazeState = hazeState,
+                    )
+                }
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -300,21 +334,23 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                             clip = f > 0.01f
                         }
                 ) {
-                    ChatPageContent(
-                        onStartVoiceMode = startVoiceMode,
-                        inputState = inputState,
-                        loadingJob = loadingJob,
-                        processingStatus = mergedStatus,
-                        setting = setting,
-                        conversation = conversation,
-                        drawerState = drawerState,
-                        navController = navController,
-                        vm = vm,
-                        chatListState = chatListState,
-                        hazeState = hazeState,
-                        enableWebSearch = enableWebSearch,
-                        currentChatModel = currentChatModel,
-                        bigScreen = false,
+                ChatPageContent(
+                    onStartVoiceMode = startVoiceMode,
+                    inputState = inputState,
+                    loadingJob = loadingJob,
+                    processingStatus = mergedStatus,
+                    setting = setting,
+                    conversation = conversation,
+                    drawerState = drawerState,
+                    navController = navController,
+                    vm = vm,
+                    chatListState = chatListState,
+                    hazeState = hazeState,
+                    enableWebSearch = enableWebSearch,
+                    currentChatModel = currentChatModel,
+                    bigScreen = false,
+                    errors = errors,
+                    onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
                 )
                 }
