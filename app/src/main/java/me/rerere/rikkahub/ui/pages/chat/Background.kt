@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
@@ -16,6 +18,13 @@ import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
 @Composable
 fun AssistantBackground(setting: Settings, modifier: Modifier) {
+    val globalWall by XuguoWallpaperStore.wallpaperUriFlow.collectAsState()
+    val assistantWall by XuguoWallpaperStore.assistantWallpaperUriFlow.collectAsState()
+    if (!globalWall.isNullOrBlank() || !assistantWall.isNullOrBlank()) {
+        // 已经选了 Xuguo 全局或助手壁纸，直接透明让底层 XuguoGlobalWallpaperLayer 透出来！
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
     val assistant = setting.getCurrentAssistant()
     if (assistant.useGradientBackground) {
         MeshGradientBackground(modifier = modifier)
@@ -31,8 +40,6 @@ fun AssistantBackground(setting: Settings, modifier: Modifier) {
     if (bg != null) {
         val backgroundColor = MaterialTheme.colorScheme.background
         val backgroundOpacity = assistant.backgroundOpacity.coerceIn(0f, 1f)
-        // Light theme: no veil (a white ramp is what washes a dark photo out).
-        // Dark theme: the historical near-black ramp, which a dark photo absorbs.
         val scrim = wallpaperScrim(LocalDarkMode.current)
         Box(modifier = modifier) {
             AsyncImage(
