@@ -197,7 +197,7 @@ fun XuguoOperitStyleDrawer(
     navController: Navigator,
     vm: ChatVM, current: Conversation,
     settings: Settings,
-    onOpenOriginalConversations: () -> Unit, modifier: Modifier = Modifier,
+    onOpenOriginalConversations: () -> Unit, modifier: Modifier = Modifier, modifier: Modifier = Modifier,
     onOpenHubModal: (String) -> Unit
 ) {
     val context = LocalContext.current
