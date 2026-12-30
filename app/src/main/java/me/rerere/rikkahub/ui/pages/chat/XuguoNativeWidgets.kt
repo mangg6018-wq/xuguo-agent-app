@@ -425,8 +425,8 @@ fun XuguoOperitStyleDrawer(
                         val subBadge = when (subPhoneOnline) { true -> "在线"; false -> "离线"; null -> "检测中" }
                         XuguoCleanGroupRow("📱", "二号机远程中枢", subBadge) { onOpenHubModal("subphone") }
                         HorizontalDivider(color = Color(0xFFFAF0F4), thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 14.dp))
-                        XuguoCleanGroupRow("🔄", "一键原地覆盖更新", "V13.0") {
-                            Toast.makeText(context, "正在后台拉取最新 V13.0 安装包并静默覆盖...", Toast.LENGTH_LONG).show()
+                        XuguoCleanGroupRow("🔄", "一键原地覆盖更新", "V13.1") {
+                            Toast.makeText(context, "正在后台拉取最新 V13.1 安装包并静默覆盖...", Toast.LENGTH_LONG).show()
                             kotlinx.coroutines.MainScope().launch(Dispatchers.IO) {
                                 executeXuguoRealAction(context, "update", "sh /sdcard/xiaobao_home/self_update.sh")
                             }
@@ -880,6 +880,29 @@ fun XuguoNativeHubModal(
                                             modifier = Modifier.weight(1f),
                                             colors = ButtonDefaults.buttonColors(containerColor = if (active) Color(0xFFD96B94) else Color(0xFFE0D0D8))
                                         ) { Text("🧠 $mLabel", fontSize = 11.sp) }
+                                    }
+                                }
+                                var imgPrompt by remember { mutableStateOf("") }
+                                var genImgUrl by remember { mutableStateOf<String?>(null) }
+                                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFF5F8), border = BorderStroke(1.dp, Color(0xFFFFD6E6)), modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("🎨 让温叙现场画图给你看 / 一键设为磨砂壁纸：", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A2535))
+                                        OutlinedTextField(value = imgPrompt, onValueChange = { imgPrompt = it }, label = { Text("输入想看的画面（如：白衬衫少年温叙、雪夜街角）") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Button(onClick = {
+                                                val p = if (imgPrompt.isBlank()) "handsome anime boy Wenxu gentle smile warm light" else imgPrompt
+                                                genImgUrl = "https://image.pollinations.ai/prompt/" + Uri.encode(p) + "?width=768&height=1024&nologo=true&seed=" + (System.currentTimeMillis() % 10000)
+                                            }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC97882))) { Text("✨ 立即生图预览", fontSize = 11.sp) }
+                                            if (genImgUrl != null) {
+                                                Button(onClick = {
+                                                    XuguoWallpaperStore.setWallpaper(context, genImgUrl)
+                                                    Toast.makeText(context, "已将温叙画的图设为全局磨砂壁纸！", Toast.LENGTH_SHORT).show()
+                                                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF729B89))) { Text("🖼️ 设为全局壁纸", fontSize = 11.sp) }
+                                            }
+                                        }
+                                        if (genImgUrl != null) {
+                                            AsyncImage(model = genImgUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)))
+                                        }
                                     }
                                 }
                                 Button(onClick = { onDismiss(); onNavigateTheme() }, modifier = Modifier.fillMaxWidth()) { Text("🎀 切换 12 套少女主题色板 (此间/Koisuru/毛玻璃)") }
