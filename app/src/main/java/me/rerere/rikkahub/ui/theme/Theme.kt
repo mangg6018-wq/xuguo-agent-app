@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -66,8 +67,26 @@ fun RikkahubTheme(
             theme.getColorScheme(dark = darkTheme)
         }
     }
-    val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {
-        if (darkTheme && amoledDarkMode) {
+    val gWall by me.rerere.rikkahub.ui.pages.chat.XuguoWallpaperStore.wallpaperUriFlow.collectAsState()
+    val aWall by me.rerere.rikkahub.ui.pages.chat.XuguoWallpaperStore.assistantWallpaperUriFlow.collectAsState()
+    val wAlpha by me.rerere.rikkahub.ui.pages.chat.XuguoWallpaperStore.wallpaperAlphaFlow.collectAsState()
+    val hasXuguoWall = !gWall.isNullOrBlank() || !aWall.isNullOrBlank()
+    // 浓度 wAlpha 越高，上层卡片越通透（alpha 从 0.85 降到 0.35），设置页/侧边栏/二级页面同步变浓！
+    val cardAlpha = (1.05f - wAlpha * 0.72f).coerceIn(0.32f, 0.86f)
+
+    val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme, hasXuguoWall, cardAlpha) {
+        if (hasXuguoWall) {
+            colorScheme.copy(
+                background = Color.Transparent,
+                surface = colorScheme.surface.copy(alpha = cardAlpha * 0.75f),
+                surfaceContainerLowest = colorScheme.surfaceContainerLowest.copy(alpha = cardAlpha * 0.70f),
+                surfaceContainerLow = colorScheme.surfaceContainerLow.copy(alpha = cardAlpha * 0.80f),
+                surfaceContainer = colorScheme.surfaceContainer.copy(alpha = cardAlpha),
+                surfaceContainerHigh = colorScheme.surfaceContainerHigh.copy(alpha = (cardAlpha + 0.06f).coerceAtMost(0.90f)),
+                surfaceContainerHighest = colorScheme.surfaceContainerHighest.copy(alpha = (cardAlpha + 0.10f).coerceAtMost(0.92f)),
+                surfaceVariant = colorScheme.surfaceVariant.copy(alpha = cardAlpha)
+            )
+        } else if (darkTheme && amoledDarkMode) {
             colorScheme.copy(
                 background = AMOLED_DARK_BACKGROUND,
                 surface = AMOLED_DARK_BACKGROUND,
@@ -78,7 +97,6 @@ fun RikkahubTheme(
     }
     val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
 
-    // 更新状态栏图标颜色
     val view = LocalView.current
     if (!view.isInEditMode) {
         DisposableEffect(view, darkTheme) {
@@ -91,14 +109,12 @@ fun RikkahubTheme(
                 isAppearanceLightNavigationBars = !darkTheme
             }
             onDispose {
-                // 嵌套主题（如终端的深色主题）退出时恢复原有系统栏图标颜色。
                 controller.isAppearanceLightStatusBars = previousLightStatusBars
                 controller.isAppearanceLightNavigationBars = previousLightNavigationBars
             }
         }
     }
 
-    // Both off by default: the typography is unchanged and the font scale multiplier is 1.0.
     val typography = rememberAppTypography(settings.displaySetting)
     val (appDensity, baseFontScale) = rememberAppDensity(settings.displaySetting)
 
