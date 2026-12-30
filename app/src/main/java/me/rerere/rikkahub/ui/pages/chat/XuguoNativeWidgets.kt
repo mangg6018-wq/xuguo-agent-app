@@ -195,9 +195,9 @@ suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd:
 @Composable
 fun XuguoOperitStyleDrawer(
     navController: Navigator,
-    currentConversation: Conversation?,
+    vm: ChatVM, current: Conversation,
     settings: Settings,
-    onOpenOriginalConversations: () -> Unit,
+    onOpenOriginalConversations: () -> Unit, modifier: Modifier = Modifier,
     onOpenHubModal: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -371,7 +371,6 @@ fun XuguoOperitStyleDrawer(
                     OperitPillRow("🖼️", "全局壁纸 · 换头像 · AI 画图", "磨砂", cardAlpha = cardAlpha) { onOpenHubModal("water") }
                 }
                 item {
-                    OperitPillRow("💗", "恋爱近况与经期手账", "Day $loveDays", cardAlpha = cardAlpha) { onOpenHubModal("cijian") }
                 }
                 item {
                     OperitPillRow("🎵", "一起听 · 温叙原声黑胶", "4首", cardAlpha = cardAlpha) { onOpenHubModal("listen") }
@@ -386,10 +385,10 @@ fun XuguoOperitStyleDrawer(
             ) {
                 OperitBottomCard(
                     icon = "🎨",
-                    title = "换肤壁纸",
+                    title = "恋爱手账",
                     cardAlpha = cardAlpha,
                     modifier = Modifier.weight(1f),
-                    onClick = { onOpenHubModal("water") }
+                    onClick = { onOpenHubModal("cijian") }
                 )
                 OperitBottomCard(
                     icon = "🔄",
@@ -935,8 +934,6 @@ fun XuguoNativeHubModal(
                                     }
                                 }
                                 Button(onClick = { onDismiss(); onNavigateTheme() }, modifier = Modifier.fillMaxWidth()) { Text("🎀 切换 12 套少女主题色板 (此间/Koisuru/毛玻璃)") }
-                                FilledTonalButton(onClick = { onDismiss(); onNavigateLorebook() }, modifier = Modifier.fillMaxWidth()) { Text("📚 打开世界书 (Lorebook) 与扩展") }
-                                FilledTonalButton(onClick = { onDismiss(); onNavigateProvider() }, modifier = Modifier.fillMaxWidth()) { Text("🔌 打开 API 渠道商与模型管理") }
                             }
                         }
                     }
