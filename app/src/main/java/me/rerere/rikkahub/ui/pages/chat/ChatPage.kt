@@ -46,9 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -301,13 +298,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
         }
 
         else -> {
-            val drawerOpenFraction by animateFloatAsState(
-                targetValue = if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) 1f else 0f,
-                animationSpec = tween(durationMillis = 280),
-                label = "operit3d"
-            )
             ModalNavigationDrawer(
-                scrimColor = Color.Black.copy(alpha = 0.16f),
                 drawerState = drawerState,
                 drawerContent = {
                     ChatDrawerContent(
@@ -319,21 +310,6 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     )
                 }
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val f = drawerOpenFraction
-                            scaleX = 1f - 0.14f * f
-                            scaleY = 1f - 0.14f * f
-                            rotationZ = -5.5f * f
-                            rotationY = -8f * f
-                            translationX = 52.dp.toPx() * f
-                            shadowElevation = (24f * f)
-                            shape = RoundedCornerShape((26 * f).dp)
-                            clip = f > 0.01f
-                        }
-                ) {
                 ChatPageContent(
                     onStartVoiceMode = startVoiceMode,
                     inputState = inputState,
@@ -353,7 +329,6 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
                 )
-                }
             }
             BackHandler(enabled = drawerState.isOpen && multiSelectActive) {
                 drawerVm.requestExitMultiSelect()
