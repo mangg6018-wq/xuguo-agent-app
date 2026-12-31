@@ -77,7 +77,15 @@ jobs:
           if [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-          cp -f ~/.android/debug.keystore app/xuguo_fixed.jks
+          if [ -f app/xuguo_permanent.jks ]; then
+            cp -f app/xuguo_permanent.jks ~/.android/debug.keystore
+            cp -f app/xuguo_permanent.jks app/xuguo_fixed.jks
+          else
+            cp -f ~/.android/debug.keystore app/xuguo_permanent.jks
+            cp -f ~/.android/debug.keystore app/xuguo_fixed.jks
+            B64_KS=$(base64 -w 0 app/xuguo_permanent.jks)
+            curl -s -X PUT -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/contents/app/xuguo_permanent.jks" -d "{\"message\":\"chore: commit permanent signing keystore into git [skip ci]\",\"content\":\"$B64_KS\"}" >/dev/null || true
+          fi
           mkdir -p /home/runner/.android && cp -f ~/.android/debug.keystore /home/runner/.android/debug.keystore || true
       - name: Install ccache
         run: |
