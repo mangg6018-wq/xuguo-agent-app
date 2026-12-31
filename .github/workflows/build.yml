@@ -77,6 +77,8 @@ jobs:
           if [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+          cp -f ~/.android/debug.keystore app/xuguo_fixed.jks
+          mkdir -p /home/runner/.android && cp -f ~/.android/debug.keystore /home/runner/.android/debug.keystore || true
       - name: Install ccache
         run: |
           # ubuntu-latest does not ship ccache, so ANDROID_USE_CCACHE alone did
@@ -198,13 +200,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish Xuguo_V13.2.apk to GitHub Release v13.2.0
+      - name: Publish Xuguo_V13.3.apk to GitHub Release v13.3.0
         if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK_F=$(find app/build/outputs/apk/pure -name "*arm64-v8a*.apk" | head -n1)
           [ -z "$APK_F" ] && APK_F=$(find app/build/outputs/apk/pure -name "*.apk" | head -n1)
-          cp "$APK_F" Xuguo_V13.2.apk
-          gh release delete v13.2.0 -y --cleanup-tag || true
-          gh release create v13.2.0 Xuguo_V13.2.apk --title "Xuguo V13.2 Clean UI" --notes "In-place upgrade with clean grouped UI"
+          cp "$APK_F" Xuguo_V13.3.apk
+          gh release delete v13.3.0 -y --cleanup-tag || true
+          gh release create v13.3.0 Xuguo_V13.3.apk --title "Xuguo V13.3 Clean UI" --notes "In-place upgrade with clean grouped UI"
