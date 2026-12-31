@@ -29,8 +29,8 @@ android {
         applicationId = "excp.rikkahub"
         minSdk = 26
         targetSdk = 37
-        versionCode = 225
-        versionName = "13.2.0-Xuguo"
+        versionCode = 226
+        versionName = "13.3.0-Xuguo"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -52,6 +52,15 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            val fixedKs = file("xuguo_fixed.jks")
+            if (fixedKs.exists()) {
+                storeFile = fixedKs
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("release") {
             val localProperties = Properties()
             val localPropertiesFile = rootProject.file("local.properties")
