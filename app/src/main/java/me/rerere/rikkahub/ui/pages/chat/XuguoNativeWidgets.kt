@@ -195,10 +195,12 @@ suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd:
 @Composable
 fun XuguoOperitStyleDrawer(
     navController: Navigator,
-    vm: ChatVM, current: Conversation,
+    vm: ChatVM,
     settings: Settings,
-    onOpenOriginalConversations: () -> Unit, modifier: Modifier = Modifier, modifier: Modifier = Modifier,
-    onOpenHubModal: (String) -> Unit
+    current: Conversation,
+    onOpenHubModal: (String) -> Unit,
+    onOpenOriginalConversations: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val batteryPct = remember {
