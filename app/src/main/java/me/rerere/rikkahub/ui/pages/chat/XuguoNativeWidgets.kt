@@ -188,12 +188,6 @@ suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd:
     }
 }
 
-/**
- * Operit AI × 照绘磨砂玻璃侧边栏 (V13.2)
- * 完全透出底层壁纸，顶部 3 宫格状态方卡 + 中部清爽分组胶囊条 + 底部 3 宫格快捷方卡，绝不截断一行字！
- */
-@Composable
-fun XuguoOperitStyleDrawer(
 @Composable
 fun XuguoOperitStyleDrawer(
     navController: me.rerere.rikkahub.ui.context.Navigator,
