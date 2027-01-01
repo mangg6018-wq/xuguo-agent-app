@@ -487,6 +487,28 @@ private fun XuguoGlassTile(
     onClick: () -> Unit
 ) {
     Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = glassAlpha),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.85f)),
+        modifier = modifier.clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(text = icon, fontSize = 20.sp)
+            Column {
+                Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3D2230), maxLines = 1)
+                Text(text = sub, fontSize = 10.sp, color = Color(0xFF8C5A70), maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun XuguoGlassRow(
+    icon: String,
     title: String,
     tag: String,
     glassAlpha: Float,
@@ -498,28 +520,6 @@ private fun XuguoGlassTile(
         border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.8f)),
         modifier = Modifier.fillMaxWidth().clickable { onClick() }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(text = icon, fontSize = 16.sp)
-                Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF3D2230), maxLines = 1)
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(text = tag, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB57B94))
-                Text(text = "›", fontSize = 14.sp, color = Color(0xFFC89EB0))
-            }
-        }
-    }
-}
 @Composable
 fun XuguoWaterDeskCard(
     onOpenHubDialog: (String) -> Unit,
