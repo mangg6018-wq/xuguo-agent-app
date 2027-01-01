@@ -183,10 +183,9 @@ fun ChatMessage(
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val msgInstant = runCatching { message.createdAt }.getOrElse { java.time.Instant.now() }
-        val zdt = msgInstant.atZone(ZoneId.systemDefault())
-        val capsuleTimeStr = DateTimeFormatter.ofPattern("HH:mm  dd/yyyy/M").format(zdt)
-        val footerTimeStr = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(zdt)
+        val localTimeStr = runCatching { message.createdAt.toLocalTime() }.getOrElse { "" }
+        val capsuleTimeStr = localTimeStr
+        val footerTimeStr = localTimeStr
         if (message.role == MessageRole.USER && !message.parts.isEmptyUIMessage()) {
             Surface(
                 shape = RoundedCornerShape(50),
@@ -586,7 +585,7 @@ private fun MessagePartsBlock(
                                                 alpha = settings.displaySetting.bubbleOpacity,
                                             )
                                         } else {
-                                            color = if (settings.displaySetting.showAssistantBubble) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
                                         },
                                     ) {
                                         Column(modifier = Modifier.padding(8.dp)) {
