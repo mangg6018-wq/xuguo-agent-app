@@ -180,7 +180,7 @@ suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd:
             val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", rawCmd))
 @Composable
 fun XuguoOperitStyleDrawer(
-    navController: Navigator,
+    navController: me.rerere.rikkahub.ui.context.Navigator,
     vm: ChatVM,
     settings: Settings,
     current: Conversation,
