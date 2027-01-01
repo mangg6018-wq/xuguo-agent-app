@@ -1,5 +1,4 @@
 package me.rerere.rikkahub.ui.components.message
-import androidx.compose.runtime.collectAsState
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -10,8 +9,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.Arrangement
@@ -184,6 +183,26 @@ fun ChatMessage(
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        val msgInstant = runCatching { java.time.Instant.ofEpochMilli(message.createdAt.toEpochMilliseconds()) }.getOrElse { java.time.Instant.now() }
+        val zdt = msgInstant.atZone(ZoneId.systemDefault())
+        val capsuleTimeStr = DateTimeFormatter.ofPattern("HH:mm  dd/yyyy/M").format(zdt)
+        val footerTimeStr = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(zdt)
+        if (message.role == MessageRole.USER && !message.parts.isEmptyUIMessage()) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.52f),
+                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.65f)),
+                modifier = Modifier.padding(bottom = 2.dp)
+            ) {
+                Text(
+                    text = "📄 Time:$capsuleTimeStr",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                )
+            }
+        }
         if (!message.parts.isEmptyUIMessage()) {
             Row(
                 modifier = Modifier
@@ -280,6 +299,15 @@ fun ChatMessage(
         )
 
         ProvideTextStyle(textStyle) {
+        if (message.role != MessageRole.USER && !message.parts.isEmptyUIMessage()) {
+            Text(
+                text = "time:  $footerTimeStr",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+            )
+        }
             ChatMessageNerdLine(
                 message = message,
                 turnFooter = turnFooter,
@@ -543,18 +571,22 @@ private fun MessagePartsBlock(
                                     ),
                                     showAssistantBubble = settings.displaySetting.showAssistantBubble,
                                 )
-                                if (settings.displaySetting.showAssistantBubble || onPhoto) {
+                                val gWall by me.rerere.rikkahub.ui.pages.chat.XuguoWallpaperStore.wallpaperUriFlow.collectAsState()
+                                val aWall by me.rerere.rikkahub.ui.pages.chat.XuguoWallpaperStore.assistantWallpaperUriFlow.collectAsState()
+                                val hasGlassWall = !gWall.isNullOrBlank() || !aWall.isNullOrBlank()
+                                if (settings.displaySetting.showAssistantBubble || onPhoto || hasGlassWall) {
                                     Surface(
                                         // 流式期间关掉高度动画：内容每个 token 都在长，
                                         // 动画每帧都要重测+插值，和自动跟随滚动抢帧。
                                         modifier = if (loading) Modifier else Modifier.animateContentSize(),
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+                                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.65f)),
                                         color = if (settings.displaySetting.showAssistantBubble) {
                                             MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                                                 alpha = settings.displaySetting.bubbleOpacity,
                                             )
                                         } else {
-                                            MaterialTheme.colorScheme.surface.copy(alpha = PHOTO_TEXT_PLATE_ALPHA)
+                                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
                                         },
                                     ) {
                                         Column(modifier = Modifier.padding(8.dp)) {
@@ -817,7 +849,8 @@ private fun UserMessageBubble(
     val collapsed = showToggle && !expanded
     Surface(
         modifier = Modifier.animateContentSize(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.72f)),
         color = bubbleColor,
         onClick = onClick,
     ) {
