@@ -509,7 +509,7 @@ private fun XuguoGlassTile(
 @Composable
 private fun XuguoGlassRow(
     icon: String,
-            }
+    title: String,
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
