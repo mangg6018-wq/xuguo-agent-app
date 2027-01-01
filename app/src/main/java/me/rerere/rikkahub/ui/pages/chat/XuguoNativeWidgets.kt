@@ -510,6 +510,28 @@ private fun XuguoGlassTile(
 private fun XuguoGlassRow(
     icon: String,
     title: String,
+    tag: String,
+    glassAlpha: Float,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(15.dp),
+        color = Color.White.copy(alpha = glassAlpha),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.8f)),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(text = icon, fontSize = 16.sp)
+                Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF3D2230), maxLines = 1)
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
