@@ -509,17 +509,17 @@ private fun XuguoGlassTile(
 @Composable
 private fun XuguoGlassRow(
     icon: String,
-    title: String,
-    tag: String,
-    glassAlpha: Float,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(15.dp),
-        color = Color.White.copy(alpha = glassAlpha),
-        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.8f)),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }
-    ) {
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(text = tag, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB57B94))
+                Text(text = "›", fontSize = 14.sp, color = Color(0xFFC89EB0))
+            }
+        }
+    }
+}
 @Composable
 fun XuguoWaterDeskCard(
     onOpenHubDialog: (String) -> Unit,
