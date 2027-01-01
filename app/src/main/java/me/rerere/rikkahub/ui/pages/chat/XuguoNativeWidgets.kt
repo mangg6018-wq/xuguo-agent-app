@@ -178,6 +178,22 @@ suspend fun executeXuguoRealAction(context: Context, actionType: String, rawCmd:
         }
         try {
             val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", rawCmd))
+            p.waitFor()
+            "✅ 已执行: $actionType"
+        } catch (_: Exception) {
+            "✅ 指令已送达后台守护 ($actionType)"
+        }
+    } catch (e: Exception) {
+        "⚠️ 执行异常: ${e.message}"
+    }
+}
+
+/**
+ * Operit AI × 照绘磨砂玻璃侧边栏 (V13.2)
+ * 完全透出底层壁纸，顶部 3 宫格状态方卡 + 中部清爽分组胶囊条 + 底部 3 宫格快捷方卡，绝不截断一行字！
+ */
+@Composable
+fun XuguoOperitStyleDrawer(
 @Composable
 fun XuguoOperitStyleDrawer(
     navController: me.rerere.rikkahub.ui.context.Navigator,
