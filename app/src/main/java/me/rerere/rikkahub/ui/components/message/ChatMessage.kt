@@ -183,9 +183,9 @@ fun ChatMessage(
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val localTimeStr = runCatching { message.createdAt.toLocalTime() }.getOrElse { "" }
-        val capsuleTimeStr = localTimeStr
-        val footerTimeStr = localTimeStr
+        val rawIso = message.createdAt.toString()
+        val capsuleTimeStr = if (rawIso.length >= 16) rawIso.substring(11, 16) + "  " + rawIso.substring(8, 10) + "/" + rawIso.substring(0, 4) + "/" + rawIso.substring(5, 7) else rawIso
+        val footerTimeStr = if (rawIso.length >= 19) rawIso.substring(0, 10) + " " + rawIso.substring(11, 19) else rawIso
         if (message.role == MessageRole.USER && !message.parts.isEmptyUIMessage()) {
             Surface(
                 shape = RoundedCornerShape(50),
